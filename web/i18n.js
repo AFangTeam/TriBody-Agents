@@ -296,20 +296,36 @@
     },
   };
 
+  let activeLang = null;
+
   function getLang() {
+    if (activeLang === 'en' || activeLang === 'zh') return activeLang;
     const q = new URLSearchParams(location.search).get('lang');
-    if (q === 'en' || q === 'zh') return q;
+    if (q === 'en' || q === 'zh') {
+      activeLang = q;
+      return activeLang;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === 'en' || saved === 'zh') return saved;
+      if (saved === 'en' || saved === 'zh') {
+        activeLang = saved;
+        return activeLang;
+      }
     } catch {}
-    return 'en';
+    activeLang = 'en';
+    return activeLang;
   }
 
   function setLang(lang) {
     if (lang !== 'en' && lang !== 'zh') return;
+    activeLang = lang;
     try {
       localStorage.setItem(STORAGE_KEY, lang);
+      const url = new URL(location.href);
+      if (url.searchParams.has('lang')) {
+        url.searchParams.set('lang', lang);
+        history.replaceState(null, '', url.toString());
+      }
     } catch {}
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     window.dispatchEvent(new CustomEvent('tribody-lang', { detail: lang }));
