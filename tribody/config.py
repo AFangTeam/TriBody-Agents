@@ -1,0 +1,136 @@
+"""Workspace paths and customizable Three-Body role configuration."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+ROLE_IDS = ("hub", "executor", "advisor")
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    "schema_version": 1,
+    "project_name": "TriBody Cockpit",
+    "default_language": "en",
+    "default_theme": "dark",
+    "server": {
+        "host": "127.0.0.1",
+        "port": 8765,
+    },
+    "roles": {
+        "hub": {
+            "id": "hub",
+            "name": "Hub",
+            "provider": "Gemini",
+            "role_en": "Coordinate & Verify",
+            "role_zh": "中枢调度与验收",
+            "color": "#3B82F6",
+            "accent": "#7C3AED",
+            "radius": 0.59,
+        },
+        "executor": {
+            "id": "executor",
+            "name": "Executor",
+            "provider": "Codex",
+            "role_en": "Execute & Deliver",
+            "role_zh": "主力执行与交付",
+            "color": "#10A37F",
+            "accent": "#34D399",
+            "radius": 0.31,
+        },
+        "advisor": {
+            "id": "advisor",
+            "name": "Advisor",
+            "provider": "Claude",
+            "role_en": "Consult on Gates",
+            "role_zh": "关键关口顾问",
+            "color": "#D97757",
+            "accent": "#FFB547",
+            "radius": 0.34,
+        },
+    },
+    "routing": {
+        "hub_thin_threshold_pct": 30.0,
+        "executor_recovery_threshold_pct": 20.0,
+        "advisor_breaker_threshold_pct": 30.0,
+        "advisor_no_source_read_pct": 40.0,
+        "quota_stale_after_seconds": 21600,
+        "rework_stop_limit": 3,
+    },
+    "advisor_gates": {
+        "window_seconds": 18000,
+        "normal_limit": 3,
+        "unknown_quota_limit": 2,
+        "breaker_limit": 0,
+        "allowed_gates": [
+            "visual_or_tone",
+            "major_plan_fork",
+            "rework_arbitration",
+        ],
+    },
+    "workflow_profile": {
+        "interview_completed": False,
+        "primary_domain": "",
+        "approval_boundaries": [
+            "Destructive deletes or force pushes",
+            "Public publishing or external messages",
+            "Credentials, secrets, or billing actions",
+        ],
+    },
+}
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def resolve_data_dir(explicit: str | Path | None = None) -> Path:
+    if explicit:
+        path = Path(explicit).expanduser().resolve()
+    elif os.environ.get("TRIBODY_HOME"):
+        path = Path(os.environ["TRIBODY_HOME"]).expanduser().resolve()
+    else:
+        path = (repo_root() / "data").resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    out = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def load_config(data_dir: Path) -> dict[str, Any]:
+    cfg_path = data_dir / "config.json"
+    if not cfg_path.exists():
+        return copy.deepcopy(DEFAULT_CONFIG)
+    try:
+        user_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if not isinstance(user_cfg, dict):
+            return copy.deepcopy(DEFAULT_CONFIG)
+        return deep_merge(DEFAULT_CONFIG, user_cfg)
+    except (OSError, ValueError):
+        return copy.deepcopy(DEFAULT_CONFIG)
+
+
+def save_config(data_dir: Path, config: dict[str, Any]) -> Path:
+    merged = deep_merge(DEFAULT_CONFIG, config)
+    cfg_path = data_dir / "config.json"
+    tmp_path = data_dir / "config.json.tmp"
+    tmp_path.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path.replace(cfg_path)
+    return cfg_path
+
+
+def ensure_initialized(data_dir: Path) -> Path:
+    cfg_path = data_dir / "config.json"
+    if not cfg_path.exists():
+        save_config(data_dir, DEFAULT_CONFIG)
+    return cfg_path
