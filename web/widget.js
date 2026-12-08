@@ -14,7 +14,7 @@
 
   async function poll() {
     try {
-      const res = await fetch('/api/state', { cache: 'no-store' });
+      const res = await fetch(`/api/state?lang=${encodeURIComponent(i18n.getLang())}`, { cache: 'no-store' });
       const data = await res.json();
       const lang = i18n.getLang();
       const roles = data.config?.roles || {};

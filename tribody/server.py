@@ -62,11 +62,11 @@ class TriBodyApp:
         self.listen_port = listen_port
         self.read_only_lan = read_only_lan
 
-    def snapshot(self, force_demo: bool | None = None) -> dict[str, Any]:
+    def snapshot(self, force_demo: bool | None = None, lang: str | None = None) -> dict[str, Any]:
         use_demo = self.demo_mode if force_demo is None else force_demo
         config = self.store.get_config()
         if use_demo:
-            snap = build_demo_snapshot(config)
+            snap = build_demo_snapshot(config, lang=lang)
         else:
             self.inbox.poll()
             quotas = self.store.get_quotas()
@@ -170,6 +170,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
             demo_q = qs.get("demo", [None])[0]
+            lang_q = qs.get("lang", [None])[0]
             force_demo = True if demo_q == "1" else (False if demo_q == "0" else None)
 
             if path == "/api/health":
@@ -181,12 +182,12 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 })
                 return
             if path == "/api/state":
-                snap = app.snapshot(force_demo=force_demo)
+                snap = app.snapshot(force_demo=force_demo, lang=lang_q)
                 snap["read_only_client"] = app.read_only_lan and not self._is_loopback()
                 self._send_json(snap)
                 return
             if path == "/api/orbit":
-                self._send_json(app.snapshot(force_demo=force_demo)["orbit"])
+                self._send_json(app.snapshot(force_demo=force_demo, lang=lang_q)["orbit"])
                 return
             if path == "/api/remote-info":
                 self._send_json(app.remote_info())

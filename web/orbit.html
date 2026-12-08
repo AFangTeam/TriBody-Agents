@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="TriBody Orbit">
-  <title>TriBody — 3D Orbital HUD</title>
+  <meta name="apple-mobile-web-app-title" content="三体 3D 星盘">
+  <title>TriBody — 3D 协同星盘</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-512.png">
@@ -28,8 +28,8 @@
         <button type="button" id="demoBtn" class="demo-toggle" aria-pressed="false" data-i18n="btnDemoOff">Live Mode</button>
         <a class="nav-link" href="/" data-i18n="tabOverview">Cockpit</a>
         <div class="lang-switch">
-          <button type="button" data-set-lang="en" aria-pressed="true">EN</button>
-          <button type="button" data-set-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" data-set-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
         </div>
         <button type="button" id="themeBtn" data-i18n="btnTheme">Theme</button>
       </div>
@@ -95,8 +95,9 @@
 
       async function poll() {
         try {
-          const qs = forceDemo ? `?demo=${encodeURIComponent(forceDemo)}` : '';
-          const res = await fetch(`/api/state${qs}`, { cache: 'no-store' });
+          const params = new URLSearchParams({ lang: i18n.getLang() });
+          if (forceDemo) params.set('demo', forceDemo);
+          const res = await fetch(`/api/state?${params.toString()}`, { cache: 'no-store' });
           latest = await res.json();
           scene.update(latest.orbit);
           renderSide();
@@ -106,7 +107,7 @@
         setTimeout(poll, 4000);
       }
 
-      document.querySelectorAll('[data-set-lang]').forEach(b => b.onclick = () => i18n.setLang(b.dataset.setLang));
+      document.querySelectorAll('[data-set-lang]').forEach(b => b.onclick = () => { i18n.setLang(b.dataset.setLang); poll(); });
       window.addEventListener('tribody-lang', renderSide);
       document.getElementById('themeBtn').onclick = () => {
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';

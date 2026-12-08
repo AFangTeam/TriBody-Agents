@@ -1,6 +1,7 @@
-# Changelog
+# 更新日志 / Changelog
 
-All notable changes to **TriBody Agent Cockpit** are documented here.
+## v0.2.2 — 2026-12-09
+- **中文优先默认体验**：根目录 `README.md`、GitHub About、Web App（`/`、`/orbit`、`/widget`）、PWA 清单、Demo 遥测、CLI `status` 与实景截图全部切换为 **简体中文优先**，同时保留完整英文入口 `README.en.md`、`README.zh-CN.md` 兼容跳转与界面右上角 `中文 / EN` 一键切换。
 
 ## v0.2.1 — 2026-12-09
 - **Repository & Brand Suffix**: Renamed to **TriBody Agent Cockpit** (`AFangTeam/TriBody-Agent-Cockpit`) so the purpose is clear at a glance.

@@ -52,8 +52,9 @@ def main() -> int:
                     page.on("pageerror", lambda e: errors.append(f"desktop pageerror: {e}"))
                     page.on("console", lambda m: errors.append(f"desktop console.{m.type}: {m.text}") if m.type == "error" else None)
 
-                    page.goto(f"{base}/?lang=en", wait_until="networkidle")
+                    page.goto(f"{base}/", wait_until="networkidle")
                     page.wait_for_timeout(900)
+                    assert "三体" in page.locator(".wordmark").inner_text(), "Default UI should be Simplified Chinese"
 
                     # Verify 3 quota rings + non-blank 3D canvas
                     rings = page.locator("#quotaGrid .quota-card").count()
@@ -87,10 +88,10 @@ def main() -> int:
                     page.keyboard.press("Escape")
                     checks["lan_supervision_modal"] = True
 
-                    page.click('[data-set-lang="zh"]')
-                    page.wait_for_timeout(200)
-                    assert "三体" in page.locator(".wordmark").inner_text()
-                    checks["bilingual_zh_switch"] = True
+                    page.click('[data-set-lang="en"]')
+                    page.wait_for_timeout(250)
+                    assert "Three-Body Agent Cockpit" in page.locator(".wordmark").inner_text()
+                    checks["bilingual_en_switch"] = True
 
                     page.click('[data-tab="usage"]')
                     page.wait_for_timeout(350)

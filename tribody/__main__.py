@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     p_serve.add_argument("--read-only-lan", action="store_true", help="Make non-localhost LAN viewers read-only")
 
     p_status = sub.add_parser("status", help="Evaluate dynamic routing recommendation and gate budget")
-    p_status.add_argument("--lang", choices=("en", "zh"), default="en")
+    p_status.add_argument("--lang", choices=("en", "zh"), default="zh")
     p_status.add_argument("--hook", action="store_true", help="Output SessionStart hook JSON")
     p_status.add_argument("--json", action="store_true", help="Output structured JSON")
 

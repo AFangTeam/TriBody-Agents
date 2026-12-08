@@ -12,8 +12,8 @@ ROLE_IDS = ("hub", "executor", "advisor")
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "schema_version": 1,
-    "project_name": "TriBody Cockpit",
-    "default_language": "en",
+    "project_name": "TriBody 三体 Agent 监工台",
+    "default_language": "zh",
     "default_theme": "dark",
     "server": {
         "host": "127.0.0.1",

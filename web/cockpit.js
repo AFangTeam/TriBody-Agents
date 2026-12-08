@@ -572,7 +572,7 @@
   async function refresh() {
     clearTimeout(pollTimer);
     try {
-      state = await api('/api/state');
+      state = await api(`/api/state?lang=${encodeURIComponent(i18n.getLang())}`);
       renderAll();
       if (activeTab === 'usage') loadTokens();
     } catch {
@@ -602,7 +602,7 @@
     cmdItems[Number(b.dataset.cmdIdx)]?.[1]?.();
   };
 
-  document.querySelectorAll('[data-set-lang]').forEach(btn => { btn.onclick = () => i18n.setLang(btn.dataset.setLang); });
+  document.querySelectorAll('[data-set-lang]').forEach(btn => { btn.onclick = () => { i18n.setLang(btn.dataset.setLang); refresh(); }; });
   window.addEventListener('tribody-lang', applyI18nStatic);
 
   $('themeBtn').onclick = () => {
