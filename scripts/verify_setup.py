@@ -23,10 +23,10 @@ def _get_json(url: str) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def _get_text(url: str) -> str:
+def _get_bytes(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=5) as resp:
         assert resp.status == 200, f"GET {url} returned {resp.status}"
-        return resp.read().decode("utf-8")
+        return resp.read()
 
 
 def _post_json(url: str, payload: dict) -> dict:
@@ -42,7 +42,8 @@ def _post_json(url: str, payload: dict) -> dict:
 
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="tribody-verify-") as tmp:
-        app = TriBodyApp(Path(tmp), demo_mode=False)
+        tmp_path = Path(tmp)
+        app = TriBodyApp(tmp_path, demo_mode=False)
         server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -66,20 +67,29 @@ def main() -> int:
 
             # Verify live API mutations
             _post_json(f"{base}/api/quotas", {"role": "hub", "remaining_pct": 81.5, "burn_rate_pct_per_h": 4.0})
-            _post_json(f"{base}/api/tasks", {"title": "Smoke test task", "owner": "executor", "project": "verify"})
+            _post_json(f"{base}/api/tasks", {"title": "Smoke test task", "owner": "executor", "project": "verify", "stage": "execute", "progress": 65})
             _post_json(f"{base}/api/sessions", {"session_id": "S-SMOKE", "role": "executor", "label": "Running smoke checks", "status": "running"})
             _post_json(f"{base}/api/dispatches", {"source": "hub", "target": "executor", "kind": "dispatch", "status": "active", "summary": "Smoke dispatch"})
 
+            # Verify zero-permission inbox drop-in ingestion
+            inbox_file = tmp_path / "inbox" / "smoke.json"
+            inbox_file.write_text(json.dumps({"type": "quota", "role": "advisor", "remaining_pct": 74.0}), encoding="utf-8")
+
             after = _get_json(f"{base}/api/state")
             assert after["quotas"]["hub"]["remaining_pct"] == 81.5
+            assert after["quotas"]["advisor"]["remaining_pct"] == 74.0
             assert len(after["tasks"]) == 1
             exec_node = next(n for n in after["orbit"]["nodes"] if n["id"] == "executor")
             assert exec_node["concurrent"] >= 1
             assert any(l["source"] == "hub" and l["target"] == "executor" and l["active"] for l in after["orbit"]["links"])
 
-            # Verify all 3 HTML views and icon serve cleanly
-            for route in ("/", "/orbit", "/widget", "/favicon.svg", "/orbit.js", "/cockpit.js", "/i18n.js"):
-                body = _get_text(f"{base}{route}")
+            # Verify remote-info endpoint
+            remote = _get_json(f"{base}/api/remote-info")
+            assert "lan_enabled" in remote
+
+            # Verify Web App HTML views, PWA manifest, and icon serve cleanly
+            for route in ("/", "/orbit", "/widget", "/manifest.webmanifest", "/favicon.svg", "/icon-512.png", "/orbit.js", "/cockpit.js", "/i18n.js"):
+                body = _get_bytes(f"{base}{route}")
                 assert len(body) > 50, f"Empty asset at {route}"
 
             print(json.dumps({
@@ -89,7 +99,9 @@ def main() -> int:
                     "clean_live_workspace",
                     "demo_isolation_and_satellites",
                     "live_quota_task_session_dispatch_apis",
-                    "cockpit_orbit_widget_assets",
+                    "zero_permission_inbox_collector",
+                    "remote_info_lan_metadata",
+                    "cockpit_orbit_widget_pwa_assets",
                 ],
             }, indent=2))
             return 0

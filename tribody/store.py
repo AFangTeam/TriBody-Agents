@@ -13,6 +13,15 @@ from .config import ROLE_IDS, ensure_initialized, load_config
 
 _LOCK = threading.RLock()
 
+VALID_STAGES = ("intake", "plan", "execute", "review", "done")
+STAGE_DEFAULT_PROGRESS = {
+    "intake": 15,
+    "plan": 32,
+    "execute": 64,
+    "review": 88,
+    "done": 100,
+}
+
 
 def utc_now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -110,6 +119,7 @@ class TriBodyStore:
                     "remaining_pct": None,
                     "burn_rate_pct_per_h": None,
                     "eta_minutes": None,
+                    "resets_at": None,
                     "window_label": "unknown",
                     "source": "unconfigured",
                     "synced_at": None,
@@ -124,6 +134,7 @@ class TriBodyStore:
         window_label: str = "5h window",
         source: str = "manual",
         eta_minutes: int | None = None,
+        resets_at: str | None = None,
     ) -> dict[str, Any]:
         if role not in ROLE_IDS:
             raise ValueError(f"role must be one of {ROLE_IDS}")
@@ -137,6 +148,7 @@ class TriBodyStore:
                 "remaining_pct": round(float(remaining_pct), 2) if remaining_pct is not None else None,
                 "burn_rate_pct_per_h": round(float(burn_rate_pct_per_h), 2) if burn_rate_pct_per_h is not None else None,
                 "eta_minutes": eta_minutes,
+                "resets_at": resets_at or None,
                 "window_label": window_label,
                 "source": source,
                 "synced_at": utc_now(),
@@ -147,7 +159,14 @@ class TriBodyStore:
     def get_tasks(self) -> list[dict[str, Any]]:
         with _LOCK:
             raw = _read_json(self.tasks_path, [])
-            return raw if isinstance(raw, list) else []
+            if not isinstance(raw, list):
+                return []
+            for t in raw:
+                if "stage" not in t:
+                    t["stage"] = "done" if t.get("status") == "done" else ("review" if t.get("status") == "review" else "execute")
+                if "progress" not in t:
+                    t["progress"] = STAGE_DEFAULT_PROGRESS.get(t["stage"], 50)
+            return raw
 
     def create_task(
         self,
@@ -157,12 +176,21 @@ class TriBodyStore:
         notes: str = "",
         track: str = "track2",
         status: str = "in_progress",
+        stage: str | None = None,
+        progress: int | None = None,
     ) -> dict[str, Any]:
         if owner not in ROLE_IDS:
             raise ValueError(f"owner must be one of {ROLE_IDS}")
         title = title.strip()
         if not title:
             raise ValueError("title is required")
+        resolved_stage = stage if stage in VALID_STAGES else ("done" if status == "done" else ("review" if status == "review" else "execute"))
+        resolved_progress = (
+            max(0, min(100, int(progress)))
+            if progress is not None
+            else STAGE_DEFAULT_PROGRESS.get(resolved_stage, 50)
+        )
+        now = utc_now()
         with _LOCK:
             tasks = self.get_tasks()
             task = {
@@ -172,11 +200,14 @@ class TriBodyStore:
                 "owner": owner,
                 "track": track,
                 "status": status,
+                "stage": resolved_stage,
+                "progress": resolved_progress,
                 "notes": notes.strip(),
                 "rework_count": 0,
                 "receipt_verified": None,
-                "created_at": utc_now(),
-                "updated_at": utc_now(),
+                "events": [{"at": now, "detail": f"Created on {track} ({owner})"}],
+                "created_at": now,
+                "updated_at": now,
             }
             tasks.insert(0, task)
             _atomic_write_json(self.tasks_path, tasks)
@@ -187,10 +218,25 @@ class TriBodyStore:
             tasks = self.get_tasks()
             for task in tasks:
                 if task.get("task_id") == task_id:
-                    for key in ("title", "project", "owner", "track", "status", "notes", "rework_count", "receipt_verified"):
+                    now = utc_now()
+                    events = task.setdefault("events", [])
+                    for key in ("title", "project", "owner", "track", "status", "stage", "progress", "notes", "rework_count", "receipt_verified"):
                         if key in updates and updates[key] is not None:
                             task[key] = updates[key]
-                    task["updated_at"] = utc_now()
+                    if updates.get("status") == "done":
+                        task["stage"] = "done"
+                        task["progress"] = 100
+                        events.append({"at": now, "detail": "Marked done"})
+                    elif updates.get("status") == "review":
+                        task["stage"] = "review"
+                        task["progress"] = max(int(task.get("progress") or 0), 88)
+                        events.append({"at": now, "detail": "Moved to verification review"})
+                    elif updates.get("status") == "in_progress" and updates.get("rework_count") is not None:
+                        task["stage"] = "execute"
+                        task["progress"] = 50
+                        events.append({"at": now, "detail": f"Rework round #{task['rework_count']}"})
+                    task["events"] = events[-12:]
+                    task["updated_at"] = now
                     _atomic_write_json(self.tasks_path, tasks)
                     return task
             raise KeyError(f"task not found: {task_id}")

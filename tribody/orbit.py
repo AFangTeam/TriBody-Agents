@@ -83,6 +83,7 @@ def project_orbit(snapshot: dict[str, Any]) -> dict[str, Any]:
             "remaining_pct": remaining if known else None,
             "burn_rate_pct_per_h": q.get("burn_rate_pct_per_h"),
             "eta_minutes": q.get("eta_minutes"),
+            "resets_at": q.get("resets_at"),
             "window": q.get("window_label", "unknown"),
             "source": q.get("source", "unconfigured"),
             "synced_at": synced_at,

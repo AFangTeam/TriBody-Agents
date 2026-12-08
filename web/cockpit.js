@@ -1,4 +1,7 @@
-/* TriBody Cockpit frontend controller. */
+/* TriBody Web App Cockpit controller:
+ * Full-page Three-Body supervision + Web-App Menu-Bar Dropdown + iPad LAN modal + ⌘K palette.
+ * Deliberately excludes per-agent direct-chat steering so supervision stays crisp and uncluttered.
+ */
 (() => {
   'use strict';
 
@@ -10,19 +13,29 @@
 
   let state = null;
   let tokenDays = 7;
+  let filterStatus = 'all';
   let filterRole = '';
   let filterQuery = '';
   let activeTab = 'overview';
   let pollTimer = 0;
+  let toastTimer = 0;
+  let inspectedTask = null;
+  let cmdItems = [];
 
-  // Theme initialization
   const savedTheme = localStorage.getItem('tribody-theme');
   if (savedTheme === 'light' || savedTheme === 'dark') {
     document.documentElement.dataset.theme = savedTheme;
   }
 
-  // Mount 3D Orbit
   const orbitScene = window.TriBodyOrbit.mount($('orbitMount'), { standalone: false });
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  }
 
   async function api(path, opts = {}) {
     const res = await fetch(path, {
@@ -33,6 +46,43 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
+  }
+
+  function formatCountdown(iso) {
+    if (!iso) return t('resetUnknown');
+    const sec = Math.floor((Date.parse(iso) - Date.now()) / 1000);
+    if (!Number.isFinite(sec)) return t('resetUnknown');
+    if (sec <= 0) return t('resetDue');
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
+    return `${h}h ${String(m).padStart(2, '0')}m`;
+  }
+
+  function formatAgo(iso) {
+    if (!iso) return '—';
+    const sec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+    if (!Number.isFinite(sec)) return '—';
+    if (sec < 60) return `${sec}s`;
+    if (sec < 3600) return `${Math.floor(sec / 60)}m`;
+    return `${Math.floor(sec / 3600)}h`;
+  }
+
+  function svgRing(pct, color, pressure) {
+    const hasPct = typeof pct === 'number' && Number.isFinite(pct);
+    const val = hasPct ? Math.max(0, Math.min(100, pct)) : 0;
+    const offset = 100 - val;
+    const label = hasPct ? `${val.toFixed(0)}%` : '—';
+    return `
+      <div class="ring-box" style="--card-accent:${esc(color)}">
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+          <circle class="ring-track" cx="36" cy="36" r="30"/>
+          <circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100"
+            style="stroke-dashoffset:${offset.toFixed(1)};opacity:${hasPct ? 1 : 0.15}"/>
+        </svg>
+        <span class="ring-center">${label}</span>
+      </div>
+    `;
   }
 
   function applyI18nStatic() {
@@ -61,12 +111,11 @@
   function renderQuotas() {
     const nodes = state?.orbit?.nodes || [];
     const lang = i18n.getLang();
+    const ro = !!state?.read_only_client;
     $('quotaGrid').innerHTML = nodes.map(n => {
-      const hasPct = typeof n.remaining_pct === 'number';
-      const pctText = hasPct ? `${n.remaining_pct.toFixed(1)}%` : t('unknown');
-      const barWidth = hasPct ? Math.max(0, Math.min(100, n.remaining_pct)) : 0;
-      const burn = typeof n.burn_rate_pct_per_h === 'number' ? `${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
+      const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
       const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
+      const resetTxt = formatCountdown(n.resets_at);
       const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
       return `
         <article class="quota-card" style="--card-accent:${esc(n.color)}">
@@ -78,23 +127,97 @@
             </div>
             <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>
           </div>
-          <div class="quota-main">
-            <div class="quota-pct">${pctText}</div>
-            <button type="button" class="ghost" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>
+          <div class="quota-ring-layout">
+            ${svgRing(n.remaining_pct, n.color, n.pressure)}
+            <div class="quota-details">
+              <div class="quota-stats">
+                <div>${t('burnRate')}<b>${burn}</b></div>
+                <div>${t('eta')}<b>${eta}</b></div>
+                <div>${t('resetIn')}<b>${esc(resetTxt)}</b></div>
+                <div>${t('satellites')}<b>${n.concurrent ?? 0}</b></div>
+              </div>
+            </div>
           </div>
-          <div class="quota-bar"><i style="width:${barWidth}%"></i></div>
-          <div class="quota-stats">
-            <div>${t('burnRate')}<b>${burn}</b></div>
-            <div>${t('eta')}<b>${eta}</b></div>
-            <div>${t('satellites')}<b>${n.concurrent ?? 0}</b></div>
+          <div class="quota-foot">
+            <span>${esc(n.window || '—')}</span>
+            ${ro ? '' : `<button type="button" class="ghost" style="padding:3px 7px" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}
           </div>
         </article>
       `;
     }).join('');
   }
 
+  function renderMenuBarPopover() {
+    const nodes = state?.orbit?.nodes || [];
+    const pending = (state?.decisions || []).filter(d => d.status === 'pending');
+    const running = (state?.tasks || []).filter(tk => tk.status === 'in_progress' || tk.status === 'review');
+    const roles = state?.config?.roles || {};
+    const ro = !!state?.read_only_client;
+
+    // Compact 3-dot pill in the topbar
+    $('menuBarSummary').innerHTML = nodes.map(n => {
+      const pct = typeof n.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '—';
+      return `<span class="menubar-mini-dot"><i style="background:${esc(n.color)}"></i>${pct}</span>`;
+    }).join('');
+
+    // Popover header
+    $('popoverStatus').textContent = pending.length
+      ? t('popoverPending').replace('{n}', pending.length)
+      : running.length
+        ? t('popoverRunning').replace('{n}', running.length)
+        : t('popoverReady');
+    $('popoverUpdated').textContent = state?.server_time
+      ? new Date(state.server_time).toLocaleTimeString(i18n.getLang() === 'zh' ? 'zh-CN' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+      : '';
+
+    // 3 mini SVG rings
+    $('popoverRings').innerHTML = nodes.map(n => {
+      const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : formatCountdown(n.resets_at);
+      return `
+        <div class="popover-ring-item">
+          ${svgRing(n.remaining_pct, n.color, n.pressure)}
+          <strong>${esc(n.name)}</strong>
+          <small>${esc(burn)}</small>
+        </div>
+      `;
+    }).join('');
+
+    // Top pending decision inside popover
+    const decEl = $('popoverDecision');
+    if (pending.length) {
+      const top = pending[0];
+      decEl.hidden = false;
+      decEl.innerHTML = `
+        <p style="margin:0 0 8px;font-size:12px;font-weight:600">${esc(top.question)}</p>
+        <div class="decision-options">
+          ${(top.options || []).slice(0, 3).map(opt => `
+            <button type="button" ${ro || state.is_demo ? 'disabled' : ''} data-resolve-decision="${esc(top.decision_id)}" data-choice="${esc(opt)}" style="font-size:11px;padding:4px 8px">${esc(opt)}</button>
+          `).join('')}
+        </div>
+      `;
+    } else {
+      decEl.hidden = true;
+    }
+
+    // Active running tasks with charge-bar background
+    $('popoverTasks').innerHTML = running.length
+      ? running.slice(0, 5).map(tk => {
+          const color = roles[tk.owner]?.color || '#22d3ee';
+          const pct = Math.max(8, Math.min(100, Number(tk.progress) || 50));
+          return `
+            <button type="button" class="popover-task-row" style="--row-color:${esc(color)}" data-inspect-task="${esc(tk.task_id)}">
+              <i class="charge-bg" style="width:${pct}%"></i>
+              <span class="popover-task-title">${esc(tk.title)}</span>
+              <b class="popover-task-pct">${pct}%</b>
+            </button>
+          `;
+        }).join('')
+      : `<p class="empty-note" style="margin:0">${t('popoverNoTasks')}</p>`;
+  }
+
   function renderDecisions() {
     const list = (state?.decisions || []).filter(d => d.status === 'pending');
+    const ro = !!state?.read_only_client;
     if (!list.length) {
       $('decisionsList').innerHTML = `<p class="empty-note">${t('decisionsEmpty')}</p>`;
       return;
@@ -105,28 +228,46 @@
         <div class="decision-options">
           ${(d.options || []).map(opt => {
             const isRec = opt === d.recommended;
-            return `<button type="button" class="${isRec ? 'rec' : ''}" data-resolve-decision="${esc(d.decision_id)}" data-choice="${esc(opt)}">${esc(opt)}${isRec ? ` · ${t('recommended')}` : ''}</button>`;
+            return `<button type="button" ${ro || state.is_demo ? 'disabled' : ''} class="${isRec ? 'rec' : ''}" data-resolve-decision="${esc(d.decision_id)}" data-choice="${esc(opt)}">${esc(opt)}${isRec ? ` · ${t('recommended')}` : ''}</button>`;
           }).join('')}
         </div>
       </div>
     `).join('');
   }
 
-  function renderRoleFilters() {
+  function renderFilters() {
+    const tasks = state?.tasks || [];
+    const counts = {
+      all: tasks.length,
+      in_progress: tasks.filter(x => x.status === 'in_progress').length,
+      review: tasks.filter(x => x.status === 'review').length,
+      done: tasks.filter(x => x.status === 'done').length,
+    };
+    const statusSpecs = [
+      ['all', `${t('filterAll')} ${counts.all}`],
+      ['in_progress', `${t('filterRunning')} ${counts.in_progress}`],
+      ['review', `${t('filterReview')} ${counts.review}`],
+      ['done', `${t('filterDone')} ${counts.done}`],
+    ];
+    $('statusFilters').innerHTML = statusSpecs.map(([val, lbl]) =>
+      `<button type="button" data-status-chip="${val}" aria-pressed="${filterStatus === val}">${esc(lbl)}</button>`
+    ).join('');
+
     const nodes = state?.orbit?.nodes || [];
-    const chips = [
+    $('roleFilters').innerHTML = [
       `<button type="button" data-filter-chip="" aria-pressed="${filterRole === ''}">${t('filterAll')}</button>`,
       ...nodes.map(n => `<button type="button" data-filter-chip="${esc(n.id)}" aria-pressed="${filterRole === n.id}">${esc(n.name)}</button>`),
-    ];
-    $('roleFilters').innerHTML = chips.join('');
+    ].join('');
   }
 
   function renderTasks() {
     const roles = state?.config?.roles || {};
     const q = filterQuery.trim().toLowerCase();
+    const ro = !!state?.read_only_client;
     const tasks = (state?.tasks || []).filter(task => {
+      if (filterStatus !== 'all' && task.status !== filterStatus) return false;
       if (filterRole && task.owner !== filterRole) return false;
-      if (q && !`${task.title} ${task.project} ${task.notes}`.toLowerCase().includes(q)) return false;
+      if (q && !`${task.title} ${task.project} ${task.notes} ${task.task_id}`.toLowerCase().includes(q)) return false;
       return true;
     });
     $('taskCount').textContent = `${tasks.length}`;
@@ -134,6 +275,7 @@
       $('tasksList').innerHTML = `<p class="empty-note">${t('tasksEmpty')}</p>`;
       return;
     }
+
     const statusLabel = s => ({
       in_progress: t('statusInProgress'),
       review: t('statusReview'),
@@ -141,32 +283,72 @@
       blocked: t('statusBlocked'),
     }[s] || s);
 
+    const stageLabel = s => ({
+      intake: t('stageIntake'),
+      plan: t('stagePlan'),
+      execute: t('stageExecute'),
+      review: t('stageReview'),
+      done: t('stageDone'),
+    }[s] || s || '');
+
     $('tasksList').innerHTML = tasks.map(task => {
-      const ownerName = roles[task.owner]?.name || task.owner;
-      const canMutate = !state.is_demo && task.status !== 'done';
+      const rInfo = roles[task.owner] || {};
+      const color = rInfo.color || '#22d3ee';
+      const pct = Math.max(0, Math.min(100, Number(task.progress) || 50));
+      const canMutate = !ro && !state.is_demo && task.status !== 'done';
       return `
-        <article class="task-row">
+        <article class="task-row" style="--task-color:${esc(color)}">
+          <div class="task-charge-strip" style="width:${pct}%"></div>
           <div class="task-top">
-            <span class="task-title">${esc(task.title)}</span>
-            <span class="badge" data-status="${esc(task.status)}">${esc(statusLabel(task.status))}</span>
+            <div class="task-title-wrap">
+              <span class="task-dot"></span>
+              <span class="task-title">${esc(task.title)}</span>
+            </div>
+            <span class="badge" data-status="${esc(task.status)}">${esc(statusLabel(task.status))} · ${pct}%</span>
           </div>
           <div class="task-meta">
             <span>${esc(task.task_id)}</span>
-            <span>${esc(ownerName)}</span>
+            <span>${esc(rInfo.name || task.owner)}</span>
             <span>${esc(task.project)}</span>
             <span>${esc(task.track)}</span>
+            <span>${esc(stageLabel(task.stage))}</span>
+            <span>${formatAgo(task.updated_at)}</span>
+            ${task.rework_count ? `<span>R${task.rework_count}</span>` : ''}
             ${task.receipt_verified === true ? '<span>SHA-256 ✓</span>' : ''}
           </div>
           ${task.notes ? `<p class="task-notes">${esc(task.notes)}</p>` : ''}
-          ${canMutate ? `
-            <div class="task-actions">
-              ${task.status !== 'review' ? `<button type="button" data-task-status="${esc(task.task_id)}" data-next="review">${t('markReview')}</button>` : ''}
-              <button type="button" data-task-status="${esc(task.task_id)}" data-next="done">${t('markDone')}</button>
-            </div>
-          ` : ''}
+          <div class="task-actions">
+            <button type="button" data-inspect-task="${esc(task.task_id)}">${t('inspectBtn')}</button>
+            ${canMutate && task.status !== 'review' ? `<button type="button" data-task-status="${esc(task.task_id)}" data-next="review">${t('markReview')}</button>` : ''}
+            ${canMutate ? `<button type="button" data-task-rework="${esc(task.task_id)}">${t('markRework')}</button>` : ''}
+            ${canMutate ? `<button type="button" data-task-status="${esc(task.task_id)}" data-next="done">${t('markDone')}</button>` : ''}
+          </div>
         </article>
       `;
     }).join('');
+  }
+
+  function openTaskDetail(taskId) {
+    const task = (state?.tasks || []).find(x => x.task_id === taskId);
+    if (!task) return;
+    inspectedTask = task;
+    const roles = state?.config?.roles || {};
+    $('detailHeading').textContent = `${task.task_id} · ${task.title}`;
+    const evHtml = (task.events || []).length
+      ? `<ul class="feed-list">${task.events.slice().reverse().map(ev => `<li><div class="feed-meta"><span>${esc((ev.at || '').slice(11, 19))}</span></div><p>${esc(ev.detail)}</p></li>`).join('')}</ul>`
+      : '<p class="empty-note">—</p>';
+    $('taskDetailBody').innerHTML = `
+      <div class="task-meta" style="margin-bottom:10px">
+        <span>${esc(roles[task.owner]?.name || task.owner)}</span>
+        <span>${esc(task.project)}</span>
+        <span>${esc(task.track)}</span>
+        <span>${task.progress ?? 0}%</span>
+      </div>
+      ${task.notes ? `<p style="font-size:13px;line-height:1.5;margin:0 0 12px">${esc(task.notes)}</p>` : ''}
+      <h3 style="font-size:12px;color:var(--ink-3);margin:0 0 8px">${t('detailEvents')}</h3>
+      ${evHtml}
+    `;
+    $('taskDetailDialog').showModal();
   }
 
   function renderFeeds() {
@@ -224,8 +406,12 @@
     const pill = $('statusPill');
     const demoBtn = $('demoToggle');
     const isDemo = !!state?.is_demo;
+    const ro = !!state?.read_only_client;
     pill.dataset.mode = isDemo ? 'demo' : 'live';
     $('statusText').textContent = isDemo ? t('statusDemo') : t('statusLive');
+    $('readOnlyPill').hidden = !ro;
+    $('newTaskBtn').hidden = ro;
+    demoBtn.disabled = ro;
     demoBtn.setAttribute('aria-pressed', String(isDemo));
     demoBtn.textContent = isDemo ? t('btnDemoOn') : t('btnDemoOff');
   }
@@ -234,8 +420,9 @@
     renderStatusBar();
     renderRouting();
     renderQuotas();
+    renderMenuBarPopover();
     renderDecisions();
-    renderRoleFilters();
+    renderFilters();
     renderTasks();
     renderFeeds();
     renderRoleCustomizer();
@@ -263,7 +450,6 @@
         advisor: roles.advisor?.name || 'Advisor',
       };
 
-      // Donut
       let angle = -Math.PI / 2;
       const arcs = ids.map(id => {
         const sweep = 2 * Math.PI * (data.shares[id] || 0);
@@ -294,7 +480,6 @@
         </div>
       `;
 
-      // Stacked bars
       const series = data.series || [];
       const w = Math.max(480, series.length * 36 + 60);
       const left = 48;
@@ -323,6 +508,67 @@
     } catch {}
   }
 
+  async function openLanModal() {
+    $('lanBody').innerHTML = `<p class="empty-note">${t('statusConnecting')}</p>`;
+    $('lanDialog').showModal();
+    try {
+      const info = await api('/api/remote-info');
+      if (!info.lan_enabled) {
+        $('lanBody').innerHTML = `
+          <p style="font-size:13px;margin:8px 0">${t('lanLocalOnly')}</p>
+          <code class="code-snippet">bash scripts/start.sh --lan --read-only-lan</code>
+          <p class="empty-note">Windows PowerShell:</p>
+          <code class="code-snippet">powershell -ExecutionPolicy Bypass -File .\\scripts\\start.ps1 -Lan -ReadOnlyLan</code>
+        `;
+        return;
+      }
+      const rows = [
+        ...info.urls.map(u => ({ label: 'Cockpit', url: u })),
+        ...info.orbit_urls.map(u => ({ label: '3D Orbit', url: u })),
+      ];
+      $('lanBody').innerHTML = `
+        <p style="font-size:13px;margin:8px 0">${t('lanActiveNote')}</p>
+        ${rows.map(r => `
+          <div class="lan-url-row">
+            <span><strong>${r.label}</strong> · ${esc(r.url)}</span>
+            <button type="button" data-copy-text="${esc(r.url)}">${t('lanCopy')}</button>
+          </div>
+        `).join('')}
+        <p class="empty-note" style="margin-top:10px">${info.read_only_lan ? t('lanReadOnlyOn') : t('lanReadOnlyOff')}</p>
+      `;
+    } catch (e) {
+      $('lanBody').innerHTML = `<p class="empty-note">${esc(e.message)}</p>`;
+    }
+  }
+
+  function renderCmdResults() {
+    const raw = $('cmdQuery').value.trim().toLowerCase();
+    const isAction = raw.startsWith('>');
+    const needle = (isAction ? raw.slice(1) : raw).trim();
+    const actions = [
+      ['> Toggle Menu-Bar HUD (M)', () => toggleMenuBar()],
+      ['> Toggle Demo / Live Mode (D)', () => $('demoToggle').click()],
+      ['> Switch Theme (T)', () => $('themeBtn').click()],
+      ['> Open iPad / LAN Supervision', () => openLanModal()],
+      ['> Open Fullscreen 3D Orbit', () => window.open('/orbit', '_blank')],
+      ['> Calibrate Role Quota', () => $('quotaDialog').showModal()],
+      ['> New Task (N)', () => $('newTaskDialog').showModal()],
+    ];
+    const tasks = (state?.tasks || []).map(tk => [`${tk.task_id} · ${tk.title}`, () => openTaskDetail(tk.task_id)]);
+    const pool = isAction ? actions : [...tasks, ...actions];
+    cmdItems = pool.filter(([label]) => !needle || label.toLowerCase().includes(needle)).slice(0, 12);
+    $('cmdResults').innerHTML = cmdItems.length
+      ? cmdItems.map(([label], idx) => `<button type="button" data-cmd-idx="${idx}">${esc(label)}</button>`).join('')
+      : `<p class="empty-note">${t('cmdNoMatch')}</p>`;
+  }
+
+  function toggleMenuBar(force) {
+    const pop = $('menuBarPopover');
+    const open = force !== undefined ? force : pop.hidden;
+    pop.hidden = !open;
+    $('menuBarBtn').setAttribute('aria-expanded', String(open));
+  }
+
   async function refresh() {
     clearTimeout(pollTimer);
     try {
@@ -339,9 +585,24 @@
   }
 
   // Event bindings
-  document.querySelectorAll('[data-set-lang]').forEach(btn => {
-    btn.onclick = () => i18n.setLang(btn.dataset.setLang);
+  $('menuBarBtn').onclick = e => { e.stopPropagation(); toggleMenuBar(); };
+  document.addEventListener('click', e => {
+    if (!$('menuBarPopover').hidden && !e.target.closest('.menubar-wrap')) toggleMenuBar(false);
   });
+  $('popoverRefresh').onclick = () => { refresh(); showToast(t('statusLive')); };
+  $('popoverCalibrate').onclick = () => { toggleMenuBar(false); $('quotaDialog').showModal(); };
+
+  $('lanBtn').onclick = openLanModal;
+  $('cmdBtn').onclick = () => { $('cmdQuery').value = ''; renderCmdResults(); $('cmdDialog').showModal(); $('cmdQuery').focus(); };
+  $('cmdQuery').oninput = renderCmdResults;
+  $('cmdResults').onclick = e => {
+    const b = e.target.closest('[data-cmd-idx]');
+    if (!b) return;
+    $('cmdDialog').close();
+    cmdItems[Number(b.dataset.cmdIdx)]?.[1]?.();
+  };
+
+  document.querySelectorAll('[data-set-lang]').forEach(btn => { btn.onclick = () => i18n.setLang(btn.dataset.setLang); });
   window.addEventListener('tribody-lang', applyI18nStatic);
 
   $('themeBtn').onclick = () => {
@@ -349,22 +610,19 @@
     document.documentElement.dataset.theme = next;
     localStorage.setItem('tribody-theme', next);
   };
-
   $('refreshBtn').onclick = () => refresh();
-
   $('demoToggle').onclick = async () => {
-    const next = !state?.is_demo;
-    await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: next }) });
-    await refresh();
+    try {
+      await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: !state?.is_demo }) });
+      await refresh();
+    } catch (e) { showToast(e.message); }
   };
 
   document.querySelectorAll('[data-tab]').forEach(btn => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab;
       document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === activeTab)));
-      ['overview', 'usage', 'setup'].forEach(name => {
-        $(`tab-${name}`).hidden = name !== activeTab;
-      });
+      ['overview', 'usage', 'setup'].forEach(name => { $(`tab-${name}`).hidden = name !== activeTab; });
       if (activeTab === 'usage') loadTokens();
     };
   });
@@ -377,68 +635,75 @@
     loadTokens();
   };
 
+  $('statusFilters').onclick = e => {
+    const b = e.target.closest('[data-status-chip]');
+    if (!b) return;
+    filterStatus = b.dataset.statusChip;
+    renderFilters();
+    renderTasks();
+  };
   $('roleFilters').onclick = e => {
     const b = e.target.closest('[data-filter-chip]');
     if (!b) return;
     filterRole = b.dataset.filterChip;
-    renderRoleFilters();
+    renderFilters();
     renderTasks();
   };
+  window.addEventListener('tribody-filter-role', e => { filterRole = e.detail || ''; renderFilters(); renderTasks(); });
+  $('taskSearch').oninput = e => { filterQuery = e.target.value; renderTasks(); };
 
-  window.addEventListener('tribody-filter-role', e => {
-    filterRole = e.detail || '';
-    renderRoleFilters();
-    renderTasks();
+  document.addEventListener('click', async e => {
+    const copyBtn = e.target.closest('[data-copy-text]');
+    if (copyBtn) {
+      try { await navigator.clipboard.writeText(copyBtn.dataset.copyText); showToast(t('copied')); } catch {}
+      return;
+    }
+    const inspectBtn = e.target.closest('[data-inspect-task]');
+    if (inspectBtn) {
+      toggleMenuBar(false);
+      openTaskDetail(inspectBtn.dataset.inspectTask);
+      return;
+    }
+    const decBtn = e.target.closest('[data-resolve-decision]');
+    if (decBtn && !state?.is_demo && !state?.read_only_client) {
+      await api('/api/decisions/resolve', { method: 'POST', body: JSON.stringify({ decision_id: decBtn.dataset.resolveDecision, chosen: decBtn.dataset.choice }) });
+      await refresh();
+      return;
+    }
+    const stBtn = e.target.closest('[data-task-status]');
+    if (stBtn && !state?.is_demo && !state?.read_only_client) {
+      await api('/api/tasks/update', { method: 'POST', body: JSON.stringify({ task_id: stBtn.dataset.taskStatus, status: stBtn.dataset.next }) });
+      await refresh();
+      return;
+    }
+    const rwBtn = e.target.closest('[data-task-rework]');
+    if (rwBtn && !state?.is_demo && !state?.read_only_client) {
+      const tk = (state?.tasks || []).find(x => x.task_id === rwBtn.dataset.taskRework);
+      await api('/api/tasks/update', { method: 'POST', body: JSON.stringify({ task_id: rwBtn.dataset.taskRework, status: 'in_progress', rework_count: (tk?.rework_count || 0) + 1 }) });
+      await refresh();
+      return;
+    }
+    const editQ = e.target.closest('[data-edit-quota]');
+    if (editQ) {
+      $('quotaForm').role.value = editQ.dataset.editQuota;
+      $('quotaDialog').showModal();
+    }
   });
 
-  $('taskSearch').oninput = e => {
-    filterQuery = e.target.value;
-    renderTasks();
-  };
-
-  $('decisionsList').onclick = async e => {
-    const btn = e.target.closest('[data-resolve-decision]');
-    if (!btn || state?.is_demo) return;
-    await api('/api/decisions/resolve', {
-      method: 'POST',
-      body: JSON.stringify({ decision_id: btn.dataset.resolveDecision, chosen: btn.dataset.choice }),
-    });
-    await refresh();
-  };
-
-  $('tasksList').onclick = async e => {
-    const btn = e.target.closest('[data-task-status]');
-    if (!btn || state?.is_demo) return;
-    await api('/api/tasks/update', {
-      method: 'POST',
-      body: JSON.stringify({ task_id: btn.dataset.taskStatus, status: btn.dataset.next }),
-    });
-    await refresh();
-  };
-
-  $('quotaGrid').onclick = e => {
-    const btn = e.target.closest('[data-edit-quota]');
-    if (!btn) return;
-    const form = $('quotaForm');
-    form.role.value = btn.dataset.editQuota;
-    $('quotaDialog').showModal();
+  $('copyBriefBtn').onclick = async () => {
+    if (!inspectedTask) return;
+    const text = `[${inspectedTask.task_id}] ${inspectedTask.title}\nProject: ${inspectedTask.project} | Owner: ${inspectedTask.owner} | Stage: ${inspectedTask.stage}\n${inspectedTask.notes || ''}`;
+    try { await navigator.clipboard.writeText(text); showToast(t('copied')); } catch {}
   };
 
   $('newTaskBtn').onclick = () => $('newTaskDialog').showModal();
-  document.querySelectorAll('[data-close-modal]').forEach(btn => {
-    btn.onclick = () => btn.closest('dialog').close();
-  });
+  document.querySelectorAll('[data-close-modal]').forEach(btn => { btn.onclick = () => btn.closest('dialog').close(); });
 
   $('newTaskForm').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    if (state?.is_demo) {
-      await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
-    }
-    await api('/api/tasks', {
-      method: 'POST',
-      body: JSON.stringify(Object.fromEntries(fd.entries())),
-    });
+    if (state?.is_demo) await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
+    await api('/api/tasks', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd.entries())) });
     e.target.reset();
     $('newTaskDialog').close();
     await refresh();
@@ -447,16 +712,16 @@
   $('quotaForm').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    const resetLocal = fd.get('resets_at');
     const payload = {
       role: fd.get('role'),
       remaining_pct: Number(fd.get('remaining_pct')),
       burn_rate_pct_per_h: fd.get('burn_rate_pct_per_h') ? Number(fd.get('burn_rate_pct_per_h')) : null,
       window_label: fd.get('window_label') || '5h window',
+      resets_at: resetLocal ? new Date(String(resetLocal)).toISOString() : null,
       source: 'manual',
     };
-    if (state?.is_demo) {
-      await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
-    }
+    if (state?.is_demo) await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
     await api('/api/quotas', { method: 'POST', body: JSON.stringify(payload) });
     $('quotaDialog').close();
     await refresh();
@@ -474,16 +739,36 @@
     const fd = new FormData($('rolesForm'));
     const roles = {};
     for (const id of ['hub', 'executor', 'advisor']) {
-      roles[id] = {
-        name: String(fd.get(`${id}_name`) || id).trim(),
-        provider: String(fd.get(`${id}_provider`) || '').trim(),
-      };
+      roles[id] = { name: String(fd.get(`${id}_name`) || id).trim(), provider: String(fd.get(`${id}_provider`) || '').trim() };
     }
     await api('/api/config', { method: 'POST', body: JSON.stringify({ roles }) });
-    $('saveRolesBtn').textContent = t('saved');
-    setTimeout(() => { $('saveRolesBtn').textContent = t('saveRoles'); }, 1600);
+    showToast(t('saved'));
     await refresh();
   };
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    const key = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && key === 'k') {
+      e.preventDefault();
+      $('cmdBtn').click();
+      return;
+    }
+    if (key === 'escape') { toggleMenuBar(false); return; }
+    if (document.querySelector('dialog[open]') || e.target.closest('input,textarea,select')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (key === 'm') { e.preventDefault(); toggleMenuBar(); }
+    else if (key === '1') document.querySelector('[data-tab="overview"]').click();
+    else if (key === '2') document.querySelector('[data-tab="usage"]').click();
+    else if (key === '3') document.querySelector('[data-tab="setup"]').click();
+    else if (key === 'r') refresh();
+    else if (key === 't') $('themeBtn').click();
+    else if (key === 'd' && !$('demoToggle').disabled) $('demoToggle').click();
+    else if (key === 'n' && !$('newTaskBtn').hidden) $('newTaskBtn').click();
+    else if (key === '/') { e.preventDefault(); document.querySelector('[data-tab="overview"]').click(); $('taskSearch').focus(); }
+    else if (e.key === '?') $('helpDialog').showModal();
+  });
 
   applyI18nStatic();
   refresh();

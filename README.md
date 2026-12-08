@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <strong>A three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.</strong><br>
-  Watch your agents orbit, pulse, pass tasks along light streams, spin up session satellites, and burn quota—all on one clean local HUD.
+  <strong>A zero-permission three-body multi-agent orchestration Web App and 3D orbital visualizer.</strong><br>
+  Watch your agents orbit, pulse, pass tasks along light streams, spin up session satellites, and burn quota—on your main screen, in a menu-bar-style dropdown, or on an iPad over LAN.
 </p>
 
 ---
@@ -34,40 +34,47 @@ By AFang EricFang. Video language: Chinese.
 
 ---
 
+## Live Preview
+
+### Full-Page Three-Body Cockpit (SVG Quota Rings + 3D Orbit + Active Tasks)
+![TriBody Full-Page AI Cockpit in Dark Obsidian theme showing three SVG circular quota rings and the interactive 3D collaboration orbit](assets/screenshots/cockpit-dark.png)
+
+### Zero-Permission Web-App Menu-Bar Dropdown (`M`)
+No macOS Accessibility permissions, no Screen Recording prompts, and no native installer required. Click the compact 3-ring status pill in the top bar (or press `M`) to drop down a menu-bar-style HUD—or pop it out at `/widget`.
+
+![TriBody Web-App Menu-Bar Dropdown Popover showing three mini quota rings, pending decision choices, and running task charge bars](assets/screenshots/menubar-dropdown.png)
+
+### Fullscreen 3D Orbital HUD for Secondary Monitors & iPad (`/orbit`)
+![TriBody Fullscreen 3D Orbital HUD with live side quota rings](assets/screenshots/orbit-fullscreen.png)
+
+---
+
 ## Why TriBody?
 
-Running multiple AI models side by side usually creates two headaches: you burn through your most expensive model's quota on routine chores, and you lose track of which agent is actually doing what.
+Running multiple AI models side by side usually creates two headaches: burning scarce top-tier model quota on routine chores, and losing track of which agent is actually working on what.
 
-**TriBody** organizes your AI stack into three clear roles—**Hub**, **Executor**, and **Advisor**—and gives you two things in one lightweight, zero-dependency local tool:
+**TriBody** organizes your AI stack into three clear roles—**Hub**, **Executor**, and **Advisor**—inside one lightweight, zero-dependency **Web App (PWA)**:
 
-1. **An Interactive 3D Orbital Visualizer (`/orbit`)**
-   - **Three planetary spheres** orbit smoothly on a 3D canvas (customizable names, providers, and colors; default palette: cobalt-violet Hub, emerald Executor, warm-amber Advisor).
-   - **Activity pulses**: as soon as an agent starts working, its planet lights up with pulsing rings and a breathing halo.
-   - **Light-stream handoffs**: when the Hub dispatches work to the Executor, receives a receipt back, or consults the Advisor, a luminous Bezier light stream connects the two spheres—so you can tell who is passing the baton at a glance.
-   - **3D Session Satellites**: active concurrent sessions orbit around their parent planet as glowing micro-satellites. Click any planet to inspect its active sessions, remaining quota, burn rate, and ETA.
-   - **Built for a secondary monitor**: open `/orbit` full-screen on a side screen or tablet, or `/widget` as a compact corner HUD.
-
-2. **A Bilingual AI Cockpit & Orchestration Engine (`/`)**
-   - **Dynamic Budget-Aware Routing**: evaluates live quota percentages and recommends when to stay in standard 3-track routing, shift to thin-hub mode, enter executor recovery, or trip the scarce-advisor circuit breaker.
-   - **Scarce Advisor 3-Gate Ledger**: protects your highest-cost model with an idempotent, rolling 5-hour gate budget (`visual_or_tone`, `major_plan_fork`, `rework_arbitration`).
-   - **Human-in-the-Loop Decisions & Task Board**: queue pending choices, filter tasks by role, track dispatch/receipt feeds, and review token share + daily stacked usage charts.
-   - **Deterministic SHA-256 Receipts**: verify worktree integrity before and after running allowlisted test commands (`python3 -m tribody verify`).
-   - **Instant Demo Mode**: explore the full 3D orbital animation, satellites, handoff streams, and analytics immediately without writing to your live workspace.
-   - **Bilingual UI (`EN` / `中文`) & Dark/Light Themes**: English by default, one-click switch to Simplified Chinese.
+- **Full-Page Three-Body Cockpit (`/`)**: SVG circular quota rings with live burn rate, ETA & reset countdown, dynamic 3-track routing banner, pending human decisions, active task charge bars with timeline drawer, dispatch & receipt feed, scarce-advisor 5h gate ledger, token usage charts, and `⌘K` command palette.
+- **Interactive 3D Orbital Visualizer (`/orbit`)**: three optical-volume planets orbiting smoothly, pulsing activity rings, luminous Bezier light-stream handoffs (`Dispatch` / `Receipt` / `Consult`), and **3D orbiting Session Satellites** around each planet.
+- **Zero-Permission Menu-Bar Dropdown (`M`) & Pop-Out Widget (`/widget`)**: get the exact compact menu-bar overview inside your browser or installed Web App without granting any macOS or Windows system permissions.
+- **Supervision-First iPad / LAN Mode (`--lan --read-only-lan`)**: open the Cockpit or `/orbit` on an iPad on the same Wi-Fi to supervise progress—deliberately **without** per-agent direct-chat steering clutter.
+- **Installable PWA**: use macOS Safari *Add to Dock*, Chrome/Edge *Install App*, or iPad Safari *Add to Home Screen* to run TriBody in its own standalone window.
+- **Bilingual (`EN` / `中文`) & Dark/Light Themes**: English by default with instant one-click Simplified Chinese switching.
 
 ---
 
 ## Get Started With Your Agent (Interview-First)
 
-TriBody intentionally removes the author's personal habits and private paths. **Before your Agent configures anything**, it will interview you about *your own* workflow, analyze it against the five universal TriBody principles, and tailor the setup to the tools you actually use.
+TriBody removes all author-specific personal rules and private paths. **Before your Agent configures anything**, it interviews you about *your own* workflow, analyzes it against the five universal TriBody principles, and tailors the setup to the tools you actually use.
 
 Give this repository URL and prompt to your coding agent (Antigravity, Claude Code, Codex, Cursor, or any agent with terminal access):
 
 > Install https://github.com/AFangTeam/TriBody on this machine. Read README.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.
 >
-> IMPORTANT: Do NOT write my configuration or agent rules yet. Start with Phase 1 (Workflow Discovery Interview): ask me about the AI models/tools I actually use, my daily work types, my quota or context pain points, and what actions require my approval. Then analyze my answers using the five TriBody orchestration principles, propose a tailored setup, and only after I confirm, generate my local config, launch the Cockpit + 3D Orbit visualizer, and run scripts/verify_setup.py.
+> IMPORTANT: Do NOT write my configuration or agent rules yet. Start with Phase 1 (Workflow Discovery Interview): ask me about the AI models/tools I actually use, my daily work types, my quota or context pain points, and what actions require my approval. Then analyze my answers using the five TriBody orchestration principles, propose a tailored setup, and only after I confirm, generate my local config, launch the Cockpit + 3D Orbit Web App, and run scripts/verify_setup.py.
 
-Included onboarding references:
+Included onboarding guides:
 - [Agent onboarding protocol](docs/AGENT_START.md)
 - [Workflow discovery interview & mapping rubric](docs/WORKFLOW_INTERVIEW.md)
 - [Five universal TriBody principles](docs/ARCHITECTURE.md)
@@ -77,7 +84,7 @@ Included onboarding references:
 
 ## Manual Quickstart (Zero External Dependencies)
 
-Requires **Python 3.10+** only (pure Python standard library + zero-build browser Canvas/SVG). Works on macOS, Linux, and Windows.
+Requires **Python 3.10+** only (pure Python standard library + zero-build browser Canvas/SVG). Works on macOS, Linux, Windows, and iPad browsers.
 
 ### macOS / Linux
 
@@ -89,8 +96,8 @@ bash scripts/setup.sh
 # Preview immediately with live-animated 3D Demo telemetry
 bash scripts/start.sh --demo
 
-# Or start with a clean live workspace
-bash scripts/start.sh
+# Start live workspace with read-only iPad / LAN supervision
+bash scripts/start.sh --lan --read-only-lan
 ```
 
 ### Windows (PowerShell)
@@ -102,16 +109,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
 ```
 
+### Or Download the Latest Release ZIP
+
+You can also grab `TriBody.zip` directly from [Latest Release](https://github.com/AFangTeam/TriBody/releases/latest) without git:
+
+```bash
+curl -fL -o TriBody.zip https://github.com/AFangTeam/TriBody/releases/latest/download/TriBody.zip
+unzip TriBody.zip
+cd TriBody
+bash scripts/setup.sh
+bash scripts/start.sh --demo
+```
+
 Open in your browser:
-- **Full AI Cockpit:** <http://127.0.0.1:8765/>
-- **Fullscreen 3D Orbit HUD (secondary monitor):** <http://127.0.0.1:8765/orbit>
-- **Compact Floating Widget:** <http://127.0.0.1:8765/widget>
+- **Full AI Cockpit Web App:** <http://127.0.0.1:8765/>
+- **Fullscreen 3D Orbit HUD (secondary monitor / iPad):** <http://127.0.0.1:8765/orbit>
+- **Pop-Out Mini HUD:** <http://127.0.0.1:8765/widget>
 
 ---
 
 ## First Verifiable Starter Task
 
-With the server running in Live Mode (`bash scripts/start.sh`), run these four commands from another terminal and watch the 3D Orbit respond in real time:
+With the server running in Live Mode (`bash scripts/start.sh`), run these four commands from another terminal (or drop a `.json` event file into `data/inbox/`):
 
 ```bash
 # 1. Push sample quota telemetry
@@ -133,7 +152,7 @@ Expected result:
 - `python3 -m tribody status` prints the active routing tier and `Advisor gates left: 3/3 (5h).`
 - In <http://127.0.0.1:8765/orbit>, **Executor** gains an orbiting glowing satellite, and a blue light-stream arc flows from **Hub** to **Executor**.
 
-See [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) for the complete REST API, SessionStart hook integration (`--hook`), and deterministic SHA-256 verification CLI.
+See [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) for the complete REST API, zero-permission `data/inbox/` drop-in collector, SessionStart hook integration (`--hook`), and deterministic SHA-256 verification CLI.
 
 ---
 
@@ -141,14 +160,17 @@ See [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) for the complete REST API, Se
 
 | Area | Status | Notes |
 |---|---|---|
-| Local Python 3.10+ server, CLI, routing & gate ledger | Built & tested | Verified via `python3 -m unittest discover -s tests` and `scripts/verify_setup.py`. |
-| 3D Orbital Visualizer, Session Satellites, Bilingual Cockpit & Demo Mode | Built & tested | Pure HTML/CSS/Canvas/SVG with zero CDN dependencies; English default + Simplified Chinese toggle. |
-| Deterministic SHA-256 receipt verification | Built & tested | Verifies workspace snapshot hash before and after allowlisted test commands. |
-| Privacy & personal-rule isolation | Audited | Automated check via `python3 scripts/privacy_audit.py`; runtime `data/` is gitignored. |
-| Vendor-specific quota auto-scrapers & desktop wrappers | Not bundled | Intentionally decoupled so you never rely on private local paths or undocumented vendor internals. Wire your own tools via [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md). |
+| Local Python 3.10+ server, CLI, routing, gate ledger & inbox collector | Built & tested | Verified via `python3 -m unittest discover -s tests` and `scripts/verify_setup.py` (optional CI template in [docs/ci.example.yml](docs/ci.example.yml)). |
+| Full-page Cockpit, 3D Orbit + Session Satellites, Menu-Bar Dropdown & PWA | Built & browser-verified | Verified in headless Chrome with zero console/page errors; pure HTML/CSS/Canvas/SVG with zero CDN deps. |
+| iPad / LAN read-only supervision (`--lan --read-only-lan`) | Built & tested | Localhost writes allowed, non-loopback writes blocked (`HTTP 403`) when `--read-only-lan` is enabled. |
+| Privacy & personal-rule isolation | Audited | Automated check via `scripts/privacy_audit.py`; runtime `data/` is gitignored. |
+| Per-agent direct-chat steering & native OS menu-bar binaries | Intentionally excluded | Kept strictly supervision-first and zero-permission across macOS, Windows, Linux, and iPadOS. |
+| Vendor-specific private quota scrapers | Not bundled | Decoupled from private local paths; wire your own tools via [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) or `data/inbox/`. |
 
 ---
 
-## License
+## Contributing & License
+
+Contributions are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 [MIT License](LICENSE) © 2026 AFangTeam.

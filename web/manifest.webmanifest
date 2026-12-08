@@ -1,0 +1,22 @@
+{
+  "name": "TriBody — Three-Body Agent Cockpit",
+  "short_name": "TriBody",
+  "description": "Three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#041017",
+  "theme_color": "#041017",
+  "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

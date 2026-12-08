@@ -16,15 +16,18 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
     now_dt = dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc)
     iso_now = now_dt.isoformat(timespec="seconds").replace("+00:00", "Z")
 
-    # Gentle cyclic drift so secondary-monitor demo feels alive yet honest.
     wave = math.sin(ts / 18.0)
     drift = (ts % 3600) / 3600.0
+    reset_7d = (now_dt + dt.timedelta(days=4, hours=11)).isoformat(timespec="seconds").replace("+00:00", "Z")
+    reset_5h = (now_dt + dt.timedelta(hours=3, minutes=24)).isoformat(timespec="seconds").replace("+00:00", "Z")
+    reset_adv = (now_dt + dt.timedelta(hours=4, minutes=12)).isoformat(timespec="seconds").replace("+00:00", "Z")
 
     quotas = {
         "hub": {
             "remaining_pct": round(max(12.0, 78.4 - drift * 4.2), 1),
             "burn_rate_pct_per_h": round(4.6 + 0.5 * wave, 1),
             "eta_minutes": 1020,
+            "resets_at": reset_7d,
             "window_label": "7d window",
             "source": "demo",
             "synced_at": iso_now,
@@ -33,6 +36,7 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
             "remaining_pct": round(max(15.0, 64.2 - drift * 7.8), 1),
             "burn_rate_pct_per_h": round(8.4 + 0.9 * math.cos(ts / 14.0), 1),
             "eta_minutes": 458,
+            "resets_at": reset_5h,
             "window_label": "5h window",
             "source": "demo",
             "synced_at": iso_now,
@@ -41,6 +45,7 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
             "remaining_pct": round(max(20.0, 56.5 - drift * 1.4), 1),
             "burn_rate_pct_per_h": round(1.8 + 0.2 * math.sin(ts / 24.0), 1),
             "eta_minutes": 1880,
+            "resets_at": reset_adv,
             "window_label": "5h window",
             "source": "demo",
             "synced_at": iso_now,
@@ -50,12 +55,13 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
     sessions = [
         {"session_id": "S-HUB-01", "role": "hub", "label": "Route & review incoming brief", "status": "running", "task_id": "DEMO-01", "updated_at": iso_now},
         {"session_id": "S-HUB-02", "role": "hub", "label": "Verify SHA-256 test receipt", "status": "running", "task_id": "DEMO-02", "updated_at": iso_now},
-        {"session_id": "S-EXE-01", "role": "executor", "label": "Implement WebGL/Canvas orbit satellites", "status": "running", "task_id": "DEMO-01", "updated_at": iso_now},
+        {"session_id": "S-EXE-01", "role": "executor", "label": "Implement 3D orbit satellites", "status": "running", "task_id": "DEMO-01", "updated_at": iso_now},
         {"session_id": "S-EXE-02", "role": "executor", "label": "Run unit test matrix & lint", "status": "running", "task_id": "DEMO-02", "updated_at": iso_now},
         {"session_id": "S-EXE-03", "role": "executor", "label": "Compress telemetry benchmark logs", "status": "running", "task_id": "DEMO-03", "updated_at": iso_now},
         {"session_id": "S-ADV-01", "role": "advisor", "label": "Gate #1: Review dark HUD contrast", "status": "running", "task_id": "DEMO-01", "updated_at": iso_now},
     ]
 
+    t_start = (now_dt - dt.timedelta(minutes=14)).isoformat(timespec="seconds").replace("+00:00", "Z")
     tasks = [
         {
             "task_id": "DEMO-01",
@@ -64,10 +70,16 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
             "owner": "executor",
             "track": "track2",
             "status": "in_progress",
+            "stage": "execute",
+            "progress": 68,
             "notes": "Single-axis brief dispatched by Hub; Advisor approved visual contrast gate.",
             "rework_count": 0,
             "receipt_verified": None,
-            "created_at": iso_now,
+            "events": [
+                {"at": t_start, "detail": "Hub dispatched single-axis brief to Executor"},
+                {"at": iso_now, "detail": "3D satellite depth clipping running — 28 tests pending"},
+            ],
+            "created_at": t_start,
             "updated_at": iso_now,
         },
         {
@@ -77,10 +89,16 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
             "owner": "hub",
             "track": "track1",
             "status": "review",
+            "stage": "review",
+            "progress": 90,
             "notes": "Unit tests green; awaiting final hash confirmation.",
             "rework_count": 0,
             "receipt_verified": True,
-            "created_at": iso_now,
+            "events": [
+                {"at": t_start, "detail": "Executor returned SHA-256 receipt"},
+                {"at": iso_now, "detail": "Hub verified clean worktree (PASS)"},
+            ],
+            "created_at": t_start,
             "updated_at": iso_now,
         },
         {
@@ -90,10 +108,16 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
             "owner": "advisor",
             "track": "gate",
             "status": "done",
+            "stage": "done",
+            "progress": 100,
             "notes": "Zero-tool concise brief resolved in 1 turn; saved to config.",
             "rework_count": 0,
             "receipt_verified": True,
-            "created_at": iso_now,
+            "events": [
+                {"at": t_start, "detail": "Reserved Advisor gate (major_plan_fork)"},
+                {"at": iso_now, "detail": "Policy approved and verified"},
+            ],
+            "created_at": t_start,
             "updated_at": iso_now,
         },
     ]
@@ -102,13 +126,13 @@ def build_demo_snapshot(config: dict[str, Any], now_ts: float | None = None) -> 
         {
             "decision_id": "DEMO-D1",
             "task_id": "DEMO-01",
-            "question": "Which default layout should open on a secondary monitor?",
+            "question": "Which view should open by default when monitoring from an iPad on LAN?",
             "options": [
-                "Fullscreen 3D Orbit + live quota strip (/orbit)",
-                "Full Cockpit dashboard with task queue (/)",
+                "Fullscreen 3D Orbit + live quota HUD (/orbit)",
+                "Full Cockpit dashboard with live task queue (/)",
                 "Compact floating HUD widget (/widget)",
             ],
-            "recommended": "Fullscreen 3D Orbit + live quota strip (/orbit)",
+            "recommended": "Fullscreen 3D Orbit + live quota HUD (/orbit)",
             "chosen": None,
             "status": "pending",
             "created_at": iso_now,

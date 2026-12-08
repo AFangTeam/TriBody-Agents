@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <strong>三体多 Agent 协同监工台与 3D 星盘视觉系统。</strong><br>
-  看三颗模型星球在星盘上运转脉冲、拉出派单光流、环绕 Session 卫星、实时跳动剩余额度与燃烧速度——挂在副屏上，直观又解压。
+  <strong>免系统权限的三体多 Agent 协同网页 App 与 3D 星盘视觉系统。</strong><br>
+  在主屏大页面、网页版仿菜单栏下拉窗或 iPad 局域网副屏上，实时看三颗模型星球脉冲运转、拉出派单光流、环绕 Session 卫星与跳动剩余额度。
 </p>
 
 ---
@@ -34,26 +34,33 @@
 
 ---
 
+## 界面实景
+
+### 大页面三体监工台（SVG 圆形额度环 + 3D 星盘 + 任务进展）
+![TriBody 大页面暗色监工台，包含三体圆形额度环与 3D 协同星盘](assets/screenshots/cockpit-dark.png)
+
+### 网页版「仿菜单栏下拉窗」（按 `M` 一键展开，免系统权限）
+无需安装原生 Mac/Windows 客户端，无需申请辅助功能或录屏权限。点击顶栏三环胶囊（或按 `M`）即可展开与桌面菜单栏同款的紧凑下拉面板，也支持在 `/widget` 独立弹出。
+
+![TriBody 网页版仿菜单栏下拉面板，展示迷你三环额度、待拍板事项与运行中任务电量条](assets/screenshots/menubar-dropdown.png)
+
+### 副屏与 iPad 全屏 3D 星盘 HUD（`/orbit`）
+![TriBody 全屏 3D 星盘 HUD 与右侧实时额度环](assets/screenshots/orbit-fullscreen.png)
+
+---
+
 ## 为什么做 TriBody？
 
 同时用好几个 AI 模型干活时，最常见两个痛点：一是把最贵、最稀缺的模型额度浪费在日常杂活上；二是并行开了一堆会话后，完全搞不清谁在传球、谁在干活、额度烧得有多快。
 
-**TriBody** 把多 Agent 协作拆成三个清晰角色——**中枢（Hub）**、**执行（Executor）**、**稀缺顾问（Advisor）**——并把两套能力整合进一个零外部依赖的本地工具：
+**TriBody** 把多 Agent 协作拆成三个清晰角色——**中枢（Hub）**、**执行（Executor）**、**稀缺顾问（Advisor）**——并全部收进一个零第三方依赖、免系统权限的 **网页 App（PWA）**：
 
-1. **交互式 3D 协同星盘（`/orbit`）**
-   - **三颗 3D 光学星球**在星盘上各自沿轨道缓慢运转（角色名、对应模型与配色均可自定义，默认对应视频的蓝紫中枢、翠绿执行、暖橙顾问）。
-   - **工作脉冲**：哪一家开始干活，对应星球立刻亮起脉冲光环与呼吸光晕。
-   - **光流连线**：中枢给执行派单、回传回执，或去请示稀缺顾问时，两颗星球之间会拉出流动的贝塞尔光流连线，谁在传球扫一眼就知道。
-   - **3D Session 卫星**：每个模型当前正在处理的活跃会话，会化成环绕在星球周围的发光卫星；点选任意星球即可查看活跃会话清单、剩余额度、燃烧速度与预计续航。
-   - **副屏友好**：支持独立全屏 `/orbit` 副屏星盘视图，以及迷你 `/widget` 悬浮小窗。
-
-2. **中英双语 AI 监工台与编排内核（`/`）**
-   - **动态额度三轨路由**：根据各家实时余量自动给出路由建议（常规三轨 / 轻量中枢 / 执行额度回收 / 顾问熔断）。
-   - **稀缺顾问三关口账本**：用 5 小时滚动限额保护最昂贵的顾问模型，只放行三类高杠杆关口（视觉与调性定调、大方案分叉、两轮返工仲裁）。
-   - **待拍板决策与任务看板**：人工拍板队列、按角色筛选任务、派单/回执日志，以及 Token 占比环图与每日堆叠柱状图。
-   - **SHA-256 确定性回执验真**：通过 `python3 -m tribody verify` 在白名单测试前后比对工作区哈希，避免“嘴上说做完了”。
-   - **一键演示模式（Demo）**：没接真实采集脚本也能立刻开启完整 3D 星盘、脉冲、卫星、光流和用量图表，且绝不污染本地实盘数据。
-   - **中英双语 + 暗/亮双主题**：默认英文入口，右上角一键切换简体中文，全站与星盘实时同步。
+- **大页面三体监工台（`/`）**：SVG 圆形额度环（余量 / 燃烧速度 / 预计续航 / 重置倒计时）、动态三轨路由建议条、等你拍板队列、带阶段电量条与时间线详情的活跃任务看板、派单与回执日志、稀缺顾问 5h 三关口账本、Token 用量图与 `⌘K` 命令面板。
+- **交互式 3D 协同星盘（`/orbit`）**：三颗光学球体沿轨道缓慢运转，工作时亮起脉冲光环，派单 / 回执 / 请示拉出贝塞尔光流连线，**每颗星球周围环绕着活跃 Session 3D 卫星**，点选即可细查。
+- **免权限仿菜单栏下拉窗（`M`）与独立小窗（`/widget`）**：保留菜单栏最常用的速览、拍板与任务电量条体验，但完全基于浏览器实现，Mac / Windows 用户零权限负担。
+- **纯监工定位的 iPad 局域网模式（`--lan --read-only-lan`）**：同一 Wi-Fi 下 iPad 浏览器打开即可专心监工，**刻意移除分 Agent 单聊/遥控面板**，避免界面冗杂。
+- **PWA 桌面/平板化**：支持 Mac Safari「添加到程序坞」、Chrome/Edge「安装应用」与 iPad Safari「添加到主屏幕」，获得独立应用窗口体验。
+- **中英双语 + 暗/亮双主题**：默认英文公开入口，右上角一键切换简体中文，全站与星盘实时同步。
 
 ---
 
@@ -65,7 +72,7 @@
 
 > 请在这台电脑上安装 https://github.com/AFangTeam/TriBody 。先阅读 README.zh-CN.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。
 >
-> 重要：先不要直接写我的配置文件或 Agent 规则。请先进入第一阶段（工作流访谈）：先向我了解我实际在用的模型/工具、日常任务类型、额度或上下文痛点，以及哪些操作必须经我确认；然后结合 TriBody 五大协同原则帮我分析并给出定制建议；等我确认后，再生成本地配置、启动监工台与 3D 星盘，并运行 scripts/verify_setup.py 完成自检。
+> 重要：先不要直接写我的配置文件或 Agent 规则。请先进入第一阶段（工作流访谈）：先向我了解我实际在用的模型/工具、日常任务类型、额度或上下文痛点，以及哪些操作必须经我确认；然后结合 TriBody 五大协同原则帮我分析并给出定制建议；等我确认后，再生成本地配置、启动监工台与 3D 星盘网页 App，并运行 scripts/verify_setup.py 完成自检。
 
 配套引导文档：
 - [Agent 引导安装协议（AGENT_START.md）](docs/AGENT_START.md)
@@ -77,7 +84,7 @@
 
 ## 手动快速启动（零第三方依赖）
 
-仅需 **Python 3.10+**（纯标准库 + 零构建浏览器 Canvas/SVG），支持 macOS、Linux 与 Windows。
+仅需 **Python 3.10+**（纯标准库 + 零构建浏览器 Canvas/SVG），支持 macOS、Linux、Windows 与 iPad 浏览器。
 
 ### macOS / Linux
 
@@ -86,11 +93,11 @@ git clone https://github.com/AFangTeam/TriBody.git
 cd TriBody
 bash scripts/setup.sh
 
-# 立即以演示模式启动，抢先体验完整 3D 星盘与光流动画
+# 立即以演示模式启动，抢先体验完整 3D 星盘与仿菜单栏下拉
 bash scripts/start.sh --demo
 
-# 或启动干净的实盘工作区
-bash scripts/start.sh
+# 启动实盘工作区，并开启 iPad 局域网只读监工
+bash scripts/start.sh --lan --read-only-lan
 ```
 
 ### Windows（PowerShell）
@@ -102,16 +109,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
 ```
 
+### 或直接下载最新 Release 压缩包
+
+不用 git 也可以在 [Latest Release](https://github.com/AFangTeam/TriBody/releases/latest) 直接下载 `TriBody.zip`：
+
+```bash
+curl -fL -o TriBody.zip https://github.com/AFangTeam/TriBody/releases/latest/download/TriBody.zip
+unzip TriBody.zip
+cd TriBody
+bash scripts/setup.sh
+bash scripts/start.sh --demo
+```
+
 在浏览器打开：
-- **完整 AI 监工台：** <http://127.0.0.1:8765/>
-- **副屏全屏 3D 星盘 HUD：** <http://127.0.0.1:8765/orbit>
-- **迷你悬浮小窗：** <http://127.0.0.1:8765/widget>
+- **大页面 AI 监工台网页 App：** <http://127.0.0.1:8765/>
+- **副屏 / iPad 全屏 3D 星盘 HUD：** <http://127.0.0.1:8765/orbit>
+- **独立弹出小窗：** <http://127.0.0.1:8765/widget>
 
 ---
 
 ## 第一个可验证起步任务
 
-在实盘模式（`bash scripts/start.sh`）启动服务后，另开一个终端运行以下四条命令，观察 3D 星盘实时亮起：
+在实盘模式（`bash scripts/start.sh`）启动服务后，另开一个终端运行以下四条命令（或者直接把 JSON 事件文件扔进 `data/inbox/` 自动采集）：
 
 ```bash
 # 1. 写入示例额度遥测
@@ -133,7 +152,7 @@ python3 -m tribody dispatch --from hub --to executor --kind dispatch "实现 CSV
 - 终端输出当前推荐路由档位与 `顾问自动关口余 3/3 次（5h）`。
 - 打开 <http://127.0.0.1:8765/orbit> 可看到 **Executor** 周围出现发光卫星，且 **Hub → Executor** 之间拉出动态蓝色光流。
 
-完整 REST API、SessionStart Hook 注入（`--hook`）与 SHA-256 回执校验用法见 [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md)。
+完整 REST API、免权限 `data/inbox/` 投递箱、SessionStart Hook（`--hook`）与 SHA-256 回执校验用法见 [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md)。
 
 ---
 
@@ -141,14 +160,17 @@ python3 -m tribody dispatch --from hub --to executor --kind dispatch "实现 CSV
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| 本地 Python 3.10+ 服务、CLI、动态路由与关口账本 | 已实现并通过测试 | 通过 `python3 -m unittest discover -s tests` 与 `scripts/verify_setup.py` 验证。 |
-| 3D 协同星盘、Session 卫星、双语监工台与演示模式 | 已实现并通过测试 | 纯原生 HTML/CSS/Canvas/SVG，零 CDN 依赖，默认英文且支持一键切中文。 |
-| SHA-256 确定性回执校验 | 已实现并通过测试 | 校验白名单测试执行前后的工作区快照哈希一致性。 |
-| 隐私与个人规则隔离 | 已通过自动审计 | 内置 `python3 scripts/privacy_audit.py` 自动扫描；本地运行态 `data/` 默认忽略不提交。 |
-| 特定厂商私有额度抓取脚本与桌面封装壳 | 不内置 | 刻意与特定本机私有路径解耦；请通过 [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) 接入你自己的工具链。 |
+| 本地 Python 3.10+ 服务、CLI、动态路由、关口账本与投递箱采集 | 已实现并通过测试 | 通过 `unittest` 与 `scripts/verify_setup.py` 验证（GitHub Actions 模板见 [docs/ci.example.yml](docs/ci.example.yml)）。 |
+| 大页面监工台、3D 星盘与卫星、仿菜单栏下拉与 PWA | 已实现并通过真实浏览器验证 | 无头 Chrome 实测零报错，纯原生 HTML/CSS/Canvas/SVG，零 CDN 依赖。 |
+| iPad / 局域网只读监工（`--lan --read-only-lan`） | 已实现并通过测试 | 开启只读后远端可自由监工，写操作统一返回 `HTTP 403`。 |
+| 隐私与个人规则隔离 | 已通过自动审计 | 内置 `scripts/privacy_audit.py` 自动扫描；本地 `data/` 默认忽略不提交。 |
+| 单 Agent 直聊面板与原生桌面菜单栏程序 | 刻意不包含 | 专注零权限网页 App 与纯监工体验，不向 Mac/Windows 申请额外系统权限。 |
+| 特定厂商私有额度抓取脚本 | 不内置 | 与本机私有路径彻底解耦；请通过 [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) 或 `data/inbox/` 接入。 |
 
 ---
 
-## 开源许可
+## 参与贡献与开源许可
+
+欢迎提交 Issue 或 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 
 本项目采用 [MIT License](LICENSE) 开源许可 © 2026 AFangTeam。

@@ -25,10 +25,12 @@ def main(argv: list[str] | None = None) -> int:
     p_init = sub.add_parser("init", help="Initialize an empty TriBody workspace")
     p_init.set_defaults(cmd="init")
 
-    p_serve = sub.add_parser("serve", help="Start the local Cockpit & 3D Orbital server")
+    p_serve = sub.add_parser("serve", help="Start the local Cockpit & 3D Orbital Web App server")
     p_serve.add_argument("--host", default=None)
     p_serve.add_argument("--port", type=int, default=None)
     p_serve.add_argument("--demo", action="store_true", help="Start in synthetic Demo mode")
+    p_serve.add_argument("--lan", action="store_true", help="Bind 0.0.0.0 for iPad / LAN supervision")
+    p_serve.add_argument("--read-only-lan", action="store_true", help="Make non-localhost LAN viewers read-only")
 
     p_status = sub.add_parser("status", help="Evaluate dynamic routing recommendation and gate budget")
     p_status.add_argument("--lang", choices=("en", "zh"), default="en")
@@ -40,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     p_quota.add_argument("--remaining", type=float, required=True, help="Remaining quota percentage (0-100)")
     p_quota.add_argument("--burn", type=float, default=None, help="Estimated burn rate (pct/hour)")
     p_quota.add_argument("--window", default="5h window")
+    p_quota.add_argument("--resets-at", default=None, help="ISO-8601 reset timestamp (optional)")
     p_quota.add_argument("--source", default="cli")
 
     p_task = sub.add_parser("task", help="Create or update tasks")
@@ -49,10 +52,14 @@ def main(argv: list[str] | None = None) -> int:
     pt_new.add_argument("--owner", choices=("hub", "executor", "advisor"), default="hub")
     pt_new.add_argument("--project", default="default")
     pt_new.add_argument("--track", default="track2")
+    pt_new.add_argument("--stage", choices=("intake", "plan", "execute", "review", "done"), default="execute")
+    pt_new.add_argument("--progress", type=int, default=None)
     pt_new.add_argument("--notes", default="")
     pt_upd = task_sub.add_parser("update")
     pt_upd.add_argument("task_id")
     pt_upd.add_argument("--status", choices=("in_progress", "review", "done", "blocked"), default=None)
+    pt_upd.add_argument("--stage", choices=("intake", "plan", "execute", "review", "done"), default=None)
+    pt_upd.add_argument("--progress", type=int, default=None)
     pt_upd.add_argument("--owner", choices=("hub", "executor", "advisor"), default=None)
     pt_upd.add_argument("--notes", default=None)
 
@@ -92,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "init":
         cfg_path = ensure_initialized(data_dir)
+        (data_dir / "inbox").mkdir(parents=True, exist_ok=True)
         print(json.dumps({"ok": True, "data_dir": str(data_dir), "config": str(cfg_path)}, ensure_ascii=False))
         return 0
 
@@ -99,9 +107,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "serve":
         cfg = load_config(data_dir)
-        host = args.host or cfg["server"]["host"]
+        host = "0.0.0.0" if args.lan else (args.host or cfg["server"]["host"])
         port = args.port or int(cfg["server"]["port"])
-        run_server(host=host, port=port, data_dir=data_dir, demo_mode=args.demo)
+        run_server(
+            host=host,
+            port=port,
+            data_dir=data_dir,
+            demo_mode=args.demo,
+            read_only_lan=args.read_only_lan,
+        )
         return 0
 
     if args.cmd == "status":
@@ -121,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             remaining_pct=args.remaining,
             burn_rate_pct_per_h=args.burn,
             window_label=args.window,
+            resets_at=args.resets_at,
             source=args.source,
         )
         print(json.dumps(out, indent=2, ensure_ascii=False))
@@ -133,10 +148,19 @@ def main(argv: list[str] | None = None) -> int:
                 owner=args.owner,
                 project=args.project,
                 track=args.track,
+                stage=args.stage,
+                progress=args.progress,
                 notes=args.notes,
             )
         else:
-            out = store.update_task(args.task_id, status=args.status, owner=args.owner, notes=args.notes)
+            out = store.update_task(
+                args.task_id,
+                status=args.status,
+                stage=args.stage,
+                progress=args.progress,
+                owner=args.owner,
+                notes=args.notes,
+            )
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0
 

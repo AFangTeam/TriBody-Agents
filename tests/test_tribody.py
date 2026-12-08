@@ -1,4 +1,4 @@
-"""Unit tests for TriBody routing, gate ledger, orbit projection, verification, and server API."""
+"""Unit tests for TriBody routing, gate ledger, inbox collector, orbit projection, verification, and server API."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from tribody.collectors import InboxCollector
 from tribody.config import load_config
 from tribody.demo import build_demo_snapshot, build_demo_tokens
 from tribody.orbit import project_orbit
@@ -35,7 +36,6 @@ class TriBodyCoreTests(unittest.TestCase):
         now = dt.datetime.now(dt.timezone.utc)
         iso = now.isoformat().replace("+00:00", "Z")
 
-        # Standard 3-track
         q = {
             "hub": {"remaining_pct": 80.0, "synced_at": iso},
             "executor": {"remaining_pct": 70.0, "synced_at": iso},
@@ -45,18 +45,15 @@ class TriBodyCoreTests(unittest.TestCase):
         self.assertEqual(r["tier"], "standard_3track")
         self.assertEqual(r["gate_budget"]["limit"], 3)
 
-        # Executor recovery (<20%)
         q["executor"]["remaining_pct"] = 12.0
         r2 = evaluate_routing(q, [], self.config, now=now)
         self.assertEqual(r2["tier"], "executor_recovery")
 
-        # Advisor thin hub (hub <30%, advisor >=30%)
         q["executor"]["remaining_pct"] = 65.0
         q["hub"]["remaining_pct"] = 18.0
         r3 = evaluate_routing(q, [], self.config, now=now)
         self.assertEqual(r3["tier"], "advisor_thin_hub")
 
-        # Advisor circuit breaker (<30%)
         q["advisor"]["remaining_pct"] = 22.0
         r4 = evaluate_routing(q, [], self.config, now=now)
         self.assertEqual(r4["tier"], "hub_thin_breaker")
@@ -68,32 +65,47 @@ class TriBodyCoreTests(unittest.TestCase):
         self.assertTrue(r1["allowed"])
         self.assertEqual(r1["budget"]["remaining"], 2)
 
-        # Duplicate event_id rejected
         dup = reserve_advisor_gate(self.store, "ev-1", "visual_or_tone")
         self.assertFalse(dup["allowed"])
         self.assertEqual(dup["code"], "duplicate_event_id")
 
-        # Fill remaining 2 slots
         self.assertTrue(reserve_advisor_gate(self.store, "ev-2", "major_plan_fork")["allowed"])
         self.assertTrue(reserve_advisor_gate(self.store, "ev-3", "rework_arbitration")["allowed"])
 
-        # 4th call blocked
         r4 = reserve_advisor_gate(self.store, "ev-4", "visual_or_tone")
         self.assertFalse(r4["allowed"])
         self.assertEqual(r4["code"], "budget_exhausted")
 
-    def test_orbit_projection_includes_satellites_and_links(self) -> None:
+    def test_orbit_projection_includes_satellites_links_and_resets(self) -> None:
         snap = build_demo_snapshot(self.config)
         orbit = project_orbit(snap)
         self.assertTrue(orbit["is_demo"])
         self.assertEqual(len(orbit["nodes"]), 3)
         by_id = {n["id"]: n for n in orbit["nodes"]}
         self.assertGreaterEqual(by_id["executor"]["concurrent"], 2)
+        self.assertIsNotNone(by_id["hub"]["resets_at"])
         self.assertTrue(any(l["source"] == "hub" and l["target"] == "executor" and l["active"] for l in orbit["links"]))
 
         tokens = build_demo_tokens(14)
         self.assertEqual(len(tokens["series"]), 14)
         self.assertAlmostEqual(sum(tokens["shares"].values()), 1.0, places=5)
+
+    def test_zero_permission_inbox_collector(self) -> None:
+        inbox = InboxCollector(self.store)
+        event_file = self.data_dir / "inbox" / "01-batch.json"
+        event_file.write_text(json.dumps([
+            {"type": "quota", "role": "executor", "remaining_pct": 55.5, "burn_rate_pct_per_h": 6.1},
+            {"type": "session", "session_id": "S-INBOX", "role": "executor", "label": "Inbox worker", "status": "running"},
+            {"type": "dispatch", "source": "hub", "target": "executor", "summary": "Inbox dispatch", "status": "active"},
+            {"type": "task", "title": "Inbox tracked task", "owner": "executor", "stage": "execute", "progress": 72},
+        ]), encoding="utf-8")
+
+        applied = inbox.poll(min_interval_sec=0)
+        self.assertEqual(applied, 4)
+        self.assertFalse(event_file.exists())
+        self.assertEqual(self.store.get_quotas()["executor"]["remaining_pct"], 55.5)
+        self.assertEqual(len(self.store.get_tasks()), 1)
+        self.assertEqual(self.store.get_tasks()[0]["progress"], 72)
 
     def test_deterministic_receipt_verification(self) -> None:
         ws = self.data_dir / "sample_repo"
@@ -114,14 +126,13 @@ class TriBodyCoreTests(unittest.TestCase):
         self.assertTrue(verdict["hash_matches_before"])
         self.assertTrue(verdict["clean_tree_after"])
 
-        # Tampering after receipt invalidates hash
         (ws / "test_ok.py").write_text("# modified\n", encoding="utf-8")
         verdict2 = verify_receipt(receipt_path)
         self.assertEqual(verdict2["verdict"], "FAIL")
         self.assertFalse(verdict2["hash_matches_before"])
 
-    def test_http_server_endpoints(self) -> None:
-        app = TriBodyApp(self.data_dir, demo_mode=False)
+    def test_http_server_endpoints_and_pwa_assets(self) -> None:
+        app = TriBodyApp(self.data_dir, demo_mode=False, listen_host="0.0.0.0", listen_port=8765, read_only_lan=True)
         server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
         port = server.server_address[1]
         t = threading.Thread(target=server.serve_forever, daemon=True)
@@ -130,7 +141,21 @@ class TriBodyCoreTests(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"{base}/api/health", timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertTrue(json.loads(resp.read().decode())["ok"])
+                body = json.loads(resp.read().decode())
+                self.assertTrue(body["ok"])
+                self.assertFalse(body["read_only_client"])
+
+            with urllib.request.urlopen(f"{base}/api/remote-info", timeout=5) as resp:
+                info = json.loads(resp.read().decode())
+                self.assertTrue(info["lan_enabled"])
+                self.assertTrue(info["read_only_lan"])
+
+            with urllib.request.urlopen(f"{base}/manifest.webmanifest", timeout=5) as resp:
+                manifest = json.loads(resp.read().decode())
+                self.assertEqual(manifest["display"], "standalone")
+
+            with urllib.request.urlopen(f"{base}/icon-512.png", timeout=5) as resp:
+                self.assertGreater(len(resp.read()), 10_000)
 
             req = urllib.request.Request(
                 f"{base}/api/decisions",
@@ -142,7 +167,6 @@ class TriBodyCoreTests(unittest.TestCase):
                 dec = json.loads(resp.read().decode())["decision"]
                 self.assertEqual(dec["status"], "pending")
 
-            # Resolve decision
             req2 = urllib.request.Request(
                 f"{base}/api/decisions/resolve",
                 data=json.dumps({"decision_id": dec["decision_id"], "chosen": "Dark"}).encode(),
