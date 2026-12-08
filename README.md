@@ -2,7 +2,7 @@
   <img src="assets/tribody-icon.png" alt="TriBody icon" width="112" height="112">
 </p>
 
-<h1 align="center">TriBody</h1>
+<h1 align="center">TriBody Agent Cockpit</h1>
 
 <p align="center">
   English · <a href="README.zh-CN.md">简体中文</a>
@@ -70,7 +70,7 @@ TriBody removes all author-specific personal rules and private paths. **Before y
 
 Give this repository URL and prompt to your coding agent (Antigravity, Claude Code, Codex, Cursor, or any agent with terminal access):
 
-> Install https://github.com/AFangTeam/TriBody on this machine. Read README.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.
+> Install https://github.com/AFangTeam/TriBody-Agent-Cockpit on this machine. Read README.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.
 >
 > IMPORTANT: Do NOT write my configuration or agent rules yet. Start with Phase 1 (Workflow Discovery Interview): ask me about the AI models/tools I actually use, my daily work types, my quota or context pain points, and what actions require my approval. Then analyze my answers using the five TriBody orchestration principles, propose a tailored setup, and only after I confirm, generate my local config, launch the Cockpit + 3D Orbit Web App, and run scripts/verify_setup.py.
 
@@ -89,8 +89,8 @@ Requires **Python 3.10+** only (pure Python standard library + zero-build browse
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/AFangTeam/TriBody.git
-cd TriBody
+git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit.git
+cd TriBody-Agent-Cockpit
 bash scripts/setup.sh
 
 # Preview immediately with live-animated 3D Demo telemetry
@@ -103,20 +103,20 @@ bash scripts/start.sh --lan --read-only-lan
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/AFangTeam/TriBody.git
-cd TriBody
+git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit.git
+cd TriBody-Agent-Cockpit
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
 ```
 
 ### Or Download the Latest Release ZIP
 
-You can also grab `TriBody.zip` directly from [Latest Release](https://github.com/AFangTeam/TriBody/releases/latest) without git:
+You can also grab `TriBody-Agent-Cockpit.zip` directly from [Latest Release](https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit/releases/latest) without git:
 
 ```bash
-curl -fL -o TriBody.zip https://github.com/AFangTeam/TriBody/releases/latest/download/TriBody.zip
-unzip TriBody.zip
-cd TriBody
+curl -fL -o TriBody-Agent-Cockpit.zip https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit/releases/latest/download/TriBody-Agent-Cockpit.zip
+unzip TriBody-Agent-Cockpit.zip
+cd TriBody-Agent-Cockpit
 bash scripts/setup.sh
 bash scripts/start.sh --demo
 ```
@@ -160,7 +160,7 @@ See [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) for the complete REST API, ze
 
 | Area | Status | Notes |
 |---|---|---|
-| Local Python 3.10+ server, CLI, routing, gate ledger & inbox collector | Built & tested | Verified via `python3 -m unittest discover -s tests` and `scripts/verify_setup.py` (optional CI template in [docs/ci.example.yml](docs/ci.example.yml)). |
+| Local Python 3.10+ server, CLI, routing, gate ledger & inbox collector | Built & tested | Verified via `python3 -m unittest discover -s tests` and `scripts/verify_setup.py` (optional CI template in [docs/desktop-vm.yml](docs/desktop-vm.yml)). |
 | Full-page Cockpit, 3D Orbit + Session Satellites, Menu-Bar Dropdown & PWA | Built & browser-verified | Verified in headless Chrome with zero console/page errors; pure HTML/CSS/Canvas/SVG with zero CDN deps. |
 | iPad / LAN read-only supervision (`--lan --read-only-lan`) | Built & tested | Localhost writes allowed, non-loopback writes blocked (`HTTP 403`) when `--read-only-lan` is enabled. |
 | Privacy & personal-rule isolation | Audited | Automated check via `scripts/privacy_audit.py`; runtime `data/` is gitignored. |

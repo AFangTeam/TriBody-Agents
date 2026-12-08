@@ -1,11 +1,13 @@
-"""Deterministic snapshot hashing and isolated receipt verification."""
+"""Deterministic snapshot hashing and isolated receipt verification (macOS/Linux/Windows)."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,14 @@ from .store import utc_now
 
 EXCLUDED_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules", "data", ".tribody", ".pytest_cache"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".log", ".tmp", ".env"}
+
+DEFAULT_ALLOWED_PREFIXES: tuple[str, ...] = (
+    "python -m unittest",
+    "python3 -m unittest",
+    "pytest",
+    "python scripts/verify",
+    "python3 scripts/verify",
+)
 
 
 def snapshot_hash(root: Path, include_globs: list[str] | None = None) -> tuple[str, int]:
@@ -73,9 +83,16 @@ def create_receipt(
     return receipt
 
 
+def _build_argv(cmd: str) -> list[str]:
+    argv = shlex.split(cmd, posix=(os.name != "nt"))
+    if argv and argv[0] in ("python", "python3"):
+        argv[0] = sys.executable
+    return argv
+
+
 def verify_receipt(
     receipt_path: Path,
-    allowed_prefixes: tuple[str, ...] = ("python3 -m unittest", "pytest", "python3 scripts/verify"),
+    allowed_prefixes: tuple[str, ...] = DEFAULT_ALLOWED_PREFIXES,
     timeout_seconds: int = 120,
 ) -> dict[str, Any]:
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
@@ -90,11 +107,16 @@ def verify_receipt(
             results.append({"command": cmd, "ok": False, "error": "command not in verification allowlist"})
             all_passed = False
             continue
+        env = dict(os.environ)
+        env["PYTHONUTF8"] = "1"
         proc = subprocess.run(
-            shlex.split(cmd),
+            _build_argv(cmd),
             cwd=str(workspace),
+            env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_seconds,
         )
         ok = proc.returncode == 0

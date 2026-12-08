@@ -2,7 +2,7 @@
   <img src="assets/tribody-icon.png" alt="TriBody 图标" width="112" height="112">
 </p>
 
-<h1 align="center">TriBody（三体）</h1>
+<h1 align="center">TriBody Agent Cockpit（三体 Agent 监工台）</h1>
 
 <p align="center">
   <a href="README.md">English</a> · 简体中文
@@ -70,7 +70,7 @@
 
 把下面这段提示词连同仓库地址发给你的 Agent（Antigravity、Claude Code、Codex、Cursor 等具备终端权限的 Agent 均可）：
 
-> 请在这台电脑上安装 https://github.com/AFangTeam/TriBody 。先阅读 README.zh-CN.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。
+> 请在这台电脑上安装 https://github.com/AFangTeam/TriBody-Agent-Cockpit 。先阅读 README.zh-CN.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。
 >
 > 重要：先不要直接写我的配置文件或 Agent 规则。请先进入第一阶段（工作流访谈）：先向我了解我实际在用的模型/工具、日常任务类型、额度或上下文痛点，以及哪些操作必须经我确认；然后结合 TriBody 五大协同原则帮我分析并给出定制建议；等我确认后，再生成本地配置、启动监工台与 3D 星盘网页 App，并运行 scripts/verify_setup.py 完成自检。
 
@@ -89,8 +89,8 @@
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/AFangTeam/TriBody.git
-cd TriBody
+git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit.git
+cd TriBody-Agent-Cockpit
 bash scripts/setup.sh
 
 # 立即以演示模式启动，抢先体验完整 3D 星盘与仿菜单栏下拉
@@ -103,20 +103,20 @@ bash scripts/start.sh --lan --read-only-lan
 ### Windows（PowerShell）
 
 ```powershell
-git clone https://github.com/AFangTeam/TriBody.git
-cd TriBody
+git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit.git
+cd TriBody-Agent-Cockpit
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
 ```
 
 ### 或直接下载最新 Release 压缩包
 
-不用 git 也可以在 [Latest Release](https://github.com/AFangTeam/TriBody/releases/latest) 直接下载 `TriBody.zip`：
+不用 git 也可以在 [Latest Release](https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit/releases/latest) 直接下载 `TriBody-Agent-Cockpit.zip`：
 
 ```bash
-curl -fL -o TriBody.zip https://github.com/AFangTeam/TriBody/releases/latest/download/TriBody.zip
-unzip TriBody.zip
-cd TriBody
+curl -fL -o TriBody-Agent-Cockpit.zip https://github.com/AFangTeam/TriBody-Agent-Cockpit-Agent-Cockpit/releases/latest/download/TriBody-Agent-Cockpit.zip
+unzip TriBody-Agent-Cockpit.zip
+cd TriBody-Agent-Cockpit
 bash scripts/setup.sh
 bash scripts/start.sh --demo
 ```
@@ -160,7 +160,7 @@ python3 -m tribody dispatch --from hub --to executor --kind dispatch "实现 CSV
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| 本地 Python 3.10+ 服务、CLI、动态路由、关口账本与投递箱采集 | 已实现并通过测试 | 通过 `unittest` 与 `scripts/verify_setup.py` 验证（GitHub Actions 模板见 [docs/ci.example.yml](docs/ci.example.yml)）。 |
+| 本地 Python 3.10+ 服务、CLI、动态路由、关口账本与投递箱采集 | 已实现并通过测试 | 通过 `unittest` 与 `scripts/verify_setup.py` 验证（GitHub Actions 模板见 [docs/desktop-vm.yml](docs/desktop-vm.yml)）。 |
 | 大页面监工台、3D 星盘与卫星、仿菜单栏下拉与 PWA | 已实现并通过真实浏览器验证 | 无头 Chrome 实测零报错，纯原生 HTML/CSS/Canvas/SVG，零 CDN 依赖。 |
 | iPad / 局域网只读监工（`--lan --read-only-lan`） | 已实现并通过测试 | 开启只读后远端可自由监工，写操作统一返回 `HTTP 403`。 |
 | 隐私与个人规则隔离 | 已通过自动审计 | 内置 `scripts/privacy_audit.py` 自动扫描；本地 `data/` 默认忽略不提交。 |

@@ -33,13 +33,8 @@ class InboxCollector:
         self._last_mtime_ns = -1
 
     def poll(self, min_interval_sec: float = 0.0) -> int:
-        try:
-            mtime_ns = self.inbox_dir.stat().st_mtime_ns
-        except OSError:
+        if not self.inbox_dir.exists():
             return 0
-        if min_interval_sec > 0 and mtime_ns == self._last_mtime_ns:
-            return 0
-        self._last_mtime_ns = mtime_ns
         applied = 0
         for path in sorted(self.inbox_dir.glob("*.json")):
             if not path.is_file():

@@ -1,6 +1,6 @@
 {
-  "name": "TriBody — Three-Body Agent Cockpit",
-  "short_name": "TriBody",
+  "name": "TriBody Agent Cockpit",
+  "short_name": "TriBody Cockpit",
   "description": "Three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.",
   "start_url": "/",
   "display": "standalone",
