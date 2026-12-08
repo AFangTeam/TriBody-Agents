@@ -30,8 +30,8 @@ def main() -> int:
         if zip_arg and zip_arg.is_file():
             archive = zip_arg
         else:
-            archive = tmp_path / "TriBody-Agent-Cockpit.zip"
-            _run(["git", "archive", "--format=zip", "--prefix=TriBody-Agent-Cockpit/", "-o", str(archive), "HEAD"], cwd=ROOT)
+            archive = tmp_path / "TriBody-Agents.zip"
+            _run(["git", "archive", "--format=zip", "--prefix=TriBody-Agents/", "-o", str(archive), "HEAD"], cwd=ROOT)
 
         extract_dir = tmp_path / "extracted"
         with zipfile.ZipFile(archive) as zf:

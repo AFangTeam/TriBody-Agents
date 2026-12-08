@@ -147,7 +147,7 @@
       markReview: 'Verify',
       markRework: 'Rework',
       inspectBtn: 'Details',
-      starterPrompt: `Install https://github.com/AFangTeam/TriBody-Agent-Cockpit on this machine. Read README.en.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.\n\nIMPORTANT: Do NOT write my configuration or agent rules yet. Start with Phase 1 (Workflow Discovery Interview): ask me about the AI models/tools I actually use, my daily work types, my quota or context pain points, and what actions require my approval. Then analyze my answers using the five TriBody orchestration principles, propose a tailored setup, and only after I confirm, generate my local config, launch the Cockpit + 3D Orbit Web App, and run scripts/verify_setup.py.`,
+      starterPrompt: `Install https://github.com/AFangTeam/TriBody-Agents on this machine. Read README.en.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.\n\nIMPORTANT: Do NOT write my configuration or agent rules yet. Start with Phase 1 (Workflow Discovery Interview): ask me about the AI models/tools I actually use, my daily work types, my quota or context pain points, and what actions require my approval. Then analyze my answers using the five TriBody orchestration principles, propose a tailored setup, and only after I confirm, generate my local config, launch the Cockpit + 3D Orbit Web App, and run scripts/verify_setup.py.`,
     },
     zh: {
       brand: 'TriBody 三体',
@@ -292,7 +292,7 @@
       markReview: '转验收',
       markRework: '返工',
       inspectBtn: '详情',
-      starterPrompt: `请在这台电脑上安装 https://github.com/AFangTeam/TriBody-Agent-Cockpit 。先阅读 README.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。\n\n重要：先不要直接写我的配置文件或 Agent 规则。请先进入第一阶段（工作流访谈）：先向我了解我实际在用的模型/工具、日常任务类型、额度或上下文痛点，以及哪些操作必须经我确认；然后结合 TriBody 五大协同原则帮我分析并给出定制建议；等我确认后，再生成本地配置、启动监工台与 3D 星盘网页 App，并运行 scripts/verify_setup.py 完成自检。`,
+      starterPrompt: `请在这台电脑上安装 https://github.com/AFangTeam/TriBody-Agents 。先阅读 README.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。\n\n重要：先不要直接写我的配置文件或 Agent 规则。请先进入第一阶段（工作流访谈）：先向我了解我实际在用的模型/工具、日常任务类型、额度或上下文痛点，以及哪些操作必须经我确认；然后结合 TriBody 五大协同原则帮我分析并给出定制建议；等我确认后，再生成本地配置、启动监工台与 3D 星盘网页 App，并运行 scripts/verify_setup.py 完成自检。`,
     },
   };
 

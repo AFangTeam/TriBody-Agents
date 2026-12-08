@@ -4,7 +4,7 @@
 - **中文优先默认体验**：根目录 `README.md`、GitHub About、Web App（`/`、`/orbit`、`/widget`）、PWA 清单、Demo 遥测、CLI `status` 与实景截图全部切换为 **简体中文优先**，同时保留完整英文入口 `README.en.md`、`README.zh-CN.md` 兼容跳转与界面右上角 `中文 / EN` 一键切换。
 
 ## v0.2.1 — 2026-12-09
-- **Repository & Brand Suffix**: Renamed to **TriBody Agent Cockpit** (`AFangTeam/TriBody-Agent-Cockpit`) so the purpose is clear at a glance.
+- **Repository & Brand Suffix**: Renamed to **TriBody Agents** (`AFangTeam/TriBody-Agents`) so the purpose is clear at a glance.
 - **Windows Compatibility Fixes**:
   - Fixed PowerShell single-element array unwrapping in `scripts/setup.ps1` and `scripts/start.ps1` (`@(Resolve-Python)`), added `PYTHONUTF8=1` and `py -3` fallback.
   - Updated `tribody/verify.py` to support both `python` and `python3` allowlist prefixes, Windows-safe `shlex.split`, and `sys.executable` dispatch.
@@ -18,7 +18,7 @@
 - **Installable PWA Web App**: Added `manifest.webmanifest`, `apple-touch-icon` (`/icon-512.png`), and standalone viewport tags for Safari "Add to Dock", Chrome "Install App", and iPad "Add to Home Screen".
 - **Active Task Upgrades & `⌘K` Command Palette**: Added status filter chips with live counts, task stage/progress charge bars, Task Detail & Event Timeline dialog, rework action, and keyboard shortcuts.
 - **Zero-Permission JSON Inbox Collector (`data/inbox/`)**: Drop structured `.json` telemetry events into `data/inbox/` for automatic live ingestion without OS permissions or long-running daemons.
-- **Docs, Screenshots & Release Packaging**: Added real rendered UI screenshots, CI workflow template (`docs/desktop-vm.yml`), and `TriBody-Agent-Cockpit.zip` release packaging.
+- **Docs, Screenshots & Release Packaging**: Added real rendered UI screenshots, CI workflow template (`docs/desktop-vm.yml`), and `TriBody-Agents.zip` release packaging.
 
 ## v0.1.0 — 2026-12-09
 - Initial public release of TriBody: Three-body AI Cockpit, interactive 3D Optical-Volume Orbital Visualizer with Session Satellites & light-stream handoffs, dynamic 3-track routing, scarce-advisor 5h gate ledger, SHA-256 receipt verifier, bilingual EN/ZH UI, Demo Mode, and Interview-First Agent Onboarding.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real-browser end-to-end verification for TriBody Agent Cockpit (macOS / Linux / Windows)."""
+"""Real-browser end-to-end verification for TriBody Agents (macOS / Linux / Windows)."""
 
 from __future__ import annotations
 

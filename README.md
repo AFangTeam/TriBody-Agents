@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/tribody-icon.png" alt="TriBody Agent Cockpit 图标" width="112" height="112">
+  <img src="assets/tribody-icon.png" alt="TriBody Agents 图标" width="112" height="112">
 </p>
 
-<h1 align="center">TriBody Agent Cockpit（三体 Agent 监工台）</h1>
+<h1 align="center">TriBody Agents（三体 Agent 监工台）</h1>
 
 <p align="center">
   简体中文 · <a href="README.en.md">English</a>
@@ -49,11 +49,11 @@
 
 ---
 
-## 为什么做 TriBody Agent Cockpit？
+## 为什么做 TriBody Agents？
 
 同时用好几个 AI 模型干活时，最常见两个痛点：一是把最贵、最稀缺的模型额度浪费在日常杂活上；二是并行开了一堆会话后，完全搞不清谁在传球、谁在干活、额度烧得有多快。
 
-**TriBody Agent Cockpit** 把多 Agent 协作拆成三个清晰角色——**中枢（Hub）**、**执行（Executor）**、**稀缺顾问（Advisor）**——并全部收进一个零第三方依赖、免系统权限的 **网页 App（PWA）**：
+**TriBody Agents** 把多 Agent 协作拆成三个清晰角色——**中枢（Hub）**、**执行（Executor）**、**稀缺顾问（Advisor）**——并全部收进一个零第三方依赖、免系统权限的 **网页 App（PWA）**：
 
 - **大页面三体监工台（`/`）**：SVG 圆形额度环（余量 / 燃烧速度 / 预计续航 / 重置倒计时）、动态三轨路由建议条、等你拍板队列、带阶段电量条与时间线详情的活跃任务看板、派单与回执光流日志、稀缺顾问 5h 三关口账本、Token 用量图与 `⌘K` 命令面板。
 - **交互式 3D 协同星盘（`/orbit`）**：三颗光学球体沿轨道缓慢运转，工作时亮起脉冲光环，派单 / 回执 / 请示拉出贝塞尔光流连线，**每颗星球周围环绕着活跃 Session 3D 卫星**，点选即可细查。
@@ -70,7 +70,7 @@
 
 把下面这段提示词连同仓库地址发给你的 Agent（Antigravity、Claude Code、Codex、Cursor 等具备终端权限的 Agent 均可）：
 
-> 请在这台电脑上安装 https://github.com/AFangTeam/TriBody-Agent-Cockpit 。先阅读 README.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。
+> 请在这台电脑上安装 https://github.com/AFangTeam/TriBody-Agents 。先阅读 README.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。
 >
 > 重要：先不要直接写我的配置文件或 Agent 规则。请先进入第一阶段（工作流访谈）：先向我了解我实际在用的模型/工具、日常任务类型、额度或上下文痛点，以及哪些操作必须经我确认；然后结合 TriBody 五大协同原则帮我分析并给出定制建议；等我确认后，再生成本地配置、启动监工台与 3D 星盘网页 App，并运行 scripts/verify_setup.py 完成自检。
 
@@ -89,8 +89,8 @@
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit.git
-cd TriBody-Agent-Cockpit
+git clone https://github.com/AFangTeam/TriBody-Agents.git
+cd TriBody-Agents
 bash scripts/setup.sh
 
 # 立即以演示模式启动，抢先体验完整 3D 星盘与仿菜单栏下拉
@@ -103,20 +103,20 @@ bash scripts/start.sh --lan --read-only-lan
 ### Windows（PowerShell）
 
 ```powershell
-git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit.git
-cd TriBody-Agent-Cockpit
+git clone https://github.com/AFangTeam/TriBody-Agents.git
+cd TriBody-Agents
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
 ```
 
 ### 或直接下载最新 Release 压缩包
 
-不用 git 也可以在 [Latest Release](https://github.com/AFangTeam/TriBody-Agent-Cockpit/releases/latest) 直接下载 `TriBody-Agent-Cockpit.zip`：
+不用 git 也可以在 [Latest Release](https://github.com/AFangTeam/TriBody-Agents/releases/latest) 直接下载 `TriBody-Agents.zip`：
 
 ```bash
-curl -fL -o TriBody-Agent-Cockpit.zip https://github.com/AFangTeam/TriBody-Agent-Cockpit/releases/latest/download/TriBody-Agent-Cockpit.zip
-unzip TriBody-Agent-Cockpit.zip
-cd TriBody-Agent-Cockpit
+curl -fL -o TriBody-Agents.zip https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip
+unzip TriBody-Agents.zip
+cd TriBody-Agents
 bash scripts/setup.sh
 bash scripts/start.sh --demo
 ```

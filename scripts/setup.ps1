@@ -22,7 +22,7 @@ try {
     }
     & $PyExe @PyPrefix -m tribody init
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    Write-Host "TriBody Agent Cockpit workspace initialized."
+    Write-Host "TriBody Agents workspace initialized."
     Write-Host "Run 'powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo' to preview."
 } finally {
     Pop-Location

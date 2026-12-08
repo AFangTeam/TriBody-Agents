@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/tribody-icon.png" alt="TriBody Agent Cockpit icon" width="112" height="112">
+  <img src="assets/tribody-icon.png" alt="TriBody Agents icon" width="112" height="112">
 </p>
 
-<h1 align="center">TriBody Agent Cockpit</h1>
+<h1 align="center">TriBody Agents</h1>
 
 <p align="center">
   <a href="README.md">简体中文</a> · English
@@ -17,7 +17,7 @@
 
 ---
 
-## Watch TriBody Agent Cockpit in Action
+## Watch TriBody Agents in Action
 
 > **Video walkthrough coming soon** (companion episode by **AFang EricFang**, Chinese audio).
 >
@@ -39,7 +39,7 @@ By AFang EricFang. Video language: Chinese.
 ## Live Preview
 
 ### Full-Page Three-Body Cockpit (SVG Quota Rings + 3D Orbit + Active Tasks)
-![TriBody Agent Cockpit full-page dark view showing three SVG circular quota rings and the interactive 3D collaboration orbit](assets/screenshots/cockpit-dark.png)
+![TriBody Agents full-page dark view showing three SVG circular quota rings and the interactive 3D collaboration orbit](assets/screenshots/cockpit-dark.png)
 
 ### Zero-Permission Web-App Menu-Bar Dropdown (`M`)
 No macOS Accessibility permissions, no Screen Recording prompts, and no native installer required. Click the compact 3-ring status pill in the top bar (or press `M`) to drop down a menu-bar-style HUD—or pop it out at `/widget`.
@@ -51,11 +51,11 @@ No macOS Accessibility permissions, no Screen Recording prompts, and no native i
 
 ---
 
-## Why TriBody Agent Cockpit?
+## Why TriBody Agents?
 
 Running multiple AI models side by side usually creates two headaches: burning scarce top-tier model quota on routine chores, and losing track of which agent is actually working on what.
 
-**TriBody Agent Cockpit** organizes your AI stack into three clear roles—**Hub**, **Executor**, and **Advisor**—inside one lightweight, zero-dependency **Web App (PWA)**:
+**TriBody Agents** organizes your AI stack into three clear roles—**Hub**, **Executor**, and **Advisor**—inside one lightweight, zero-dependency **Web App (PWA)**:
 
 - **Full-Page Three-Body Cockpit (`/`)**: SVG circular quota rings with live burn rate, ETA & reset countdown, dynamic 3-track routing banner, pending human decisions, active task charge bars with timeline drawer, dispatch & receipt feed, scarce-advisor 5h gate ledger, token usage charts, and `⌘K` command palette.
 - **Interactive 3D Orbital Visualizer (`/orbit`)**: three optical-volume planets orbiting smoothly, pulsing activity rings, luminous Bezier light-stream handoffs (`Dispatch` / `Receipt` / `Consult`), and **3D orbiting Session Satellites** around each planet.
@@ -72,7 +72,7 @@ TriBody removes all author-specific personal rules and private paths. **Before y
 
 Give this repository URL and prompt to your coding agent (Antigravity, Claude Code, Codex, Cursor, or any agent with terminal access):
 
-> Install https://github.com/AFangTeam/TriBody-Agent-Cockpit on this machine. Read README.en.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.
+> Install https://github.com/AFangTeam/TriBody-Agents on this machine. Read README.en.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.
 >
 > IMPORTANT: Do NOT write my configuration or agent rules yet. Start with Phase 1 (Workflow Discovery Interview): ask me about the AI models/tools I actually use, my daily work types, my quota or context pain points, and what actions require my approval. Then analyze my answers using the five TriBody orchestration principles, propose a tailored setup, and only after I confirm, generate my local config, launch the Cockpit + 3D Orbit Web App, and run scripts/verify_setup.py.
 
@@ -91,8 +91,8 @@ Requires **Python 3.10+** only (pure Python standard library + zero-build browse
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit.git
-cd TriBody-Agent-Cockpit
+git clone https://github.com/AFangTeam/TriBody-Agents.git
+cd TriBody-Agents
 bash scripts/setup.sh
 
 # Preview immediately with live-animated 3D Demo telemetry
@@ -105,20 +105,20 @@ bash scripts/start.sh --lan --read-only-lan
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/AFangTeam/TriBody-Agent-Cockpit.git
-cd TriBody-Agent-Cockpit
+git clone https://github.com/AFangTeam/TriBody-Agents.git
+cd TriBody-Agents
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
 ```
 
 ### Or Download the Latest Release ZIP
 
-You can also grab `TriBody-Agent-Cockpit.zip` directly from [Latest Release](https://github.com/AFangTeam/TriBody-Agent-Cockpit/releases/latest) without git:
+You can also grab `TriBody-Agents.zip` directly from [Latest Release](https://github.com/AFangTeam/TriBody-Agents/releases/latest) without git:
 
 ```bash
-curl -fL -o TriBody-Agent-Cockpit.zip https://github.com/AFangTeam/TriBody-Agent-Cockpit/releases/latest/download/TriBody-Agent-Cockpit.zip
-unzip TriBody-Agent-Cockpit.zip
-cd TriBody-Agent-Cockpit
+curl -fL -o TriBody-Agents.zip https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip
+unzip TriBody-Agents.zip
+cd TriBody-Agents
 bash scripts/setup.sh
 bash scripts/start.sh --demo
 ```
