@@ -131,6 +131,14 @@ class TriBodyCoreTests(unittest.TestCase):
         self.assertEqual(verdict2["verdict"], "FAIL")
         self.assertFalse(verdict2["hash_matches_before"])
 
+    def test_windows_powershell_scripts_array_safety(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        for name in ("setup.ps1", "start.ps1"):
+            txt = (root / "scripts" / name).read_text(encoding="utf-8")
+            self.assertIn('$env:PYTHONUTF8 = "1"', txt)
+            self.assertIn("$PyCmd = @(Resolve-Python)", txt)
+            self.assertIn("$PyCmd.Count", txt)
+
     def test_http_server_endpoints_and_pwa_assets(self) -> None:
         app = TriBodyApp(self.data_dir, demo_mode=False, listen_host="0.0.0.0", listen_port=8765, read_only_lan=True)
         server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))

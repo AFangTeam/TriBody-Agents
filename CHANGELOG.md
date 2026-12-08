@@ -1,6 +1,14 @@
 # Changelog
 
-All notable changes to **TriBody** are documented here.
+All notable changes to **TriBody Agent Cockpit** are documented here.
+
+## v0.2.1 — 2026-12-09
+- **Repository & Brand Suffix**: Renamed to **TriBody Agent Cockpit** (`AFangTeam/TriBody-Agent-Cockpit`) so the purpose is clear at a glance.
+- **Windows Compatibility Fixes**:
+  - Fixed PowerShell single-element array unwrapping in `scripts/setup.ps1` and `scripts/start.ps1` (`@(Resolve-Python)`), added `PYTHONUTF8=1` and `py -3` fallback.
+  - Updated `tribody/verify.py` to support both `python` and `python3` allowlist prefixes, Windows-safe `shlex.split`, and `sys.executable` dispatch.
+  - Removed directory-`mtime` assumption in `tribody/collectors.py` for reliable NTFS inbox detection.
+- **Browser & Clean-Install Verification**: Fixed `?lang=` query parameter override when clicking `EN / 中文`, and added `scripts/verify_browser.py`, `scripts/verify_release_install.py`, and `docs/desktop-vm.yml` (Windows Server 2022/2025 + macOS + Linux Desktop VM verification template).
 
 ## v0.2.0 — 2026-12-09
 - **Web-App Menu-Bar Dropdown HUD (`M`)**: Zero-permission dropdown popover in the topbar replicating a native menu-bar monitor (3 circular quota rings, burn rates, pending decision actions, running task charge bars, quick refresh & calibrate).
