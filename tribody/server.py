@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from .collectors import InboxCollector
+from .collectors import InboxCollector, collect_local_sessions_metadata
 from .config import load_config, repo_root, resolve_data_dir, save_config
 from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
@@ -69,6 +69,7 @@ class TriBodyApp:
             snap = build_demo_snapshot(config, lang=lang)
         else:
             self.inbox.poll()
+            collect_local_sessions_metadata(self.store)
             quotas = self.store.get_quotas()
             gates = self.store.get_gates(limit=100)
             routing = evaluate_routing(quotas, gates, config)
@@ -328,6 +329,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                         event_id=str(body.get("event_id", "")),
                         gate=str(body.get("gate", "")),
                         reason=str(body.get("reason", "")),
+                        override=bool(body.get("override", False)),
                     )
                     status = HTTPStatus.OK if res.get("allowed") else HTTPStatus.CONFLICT
                     self._send_json(res, status)

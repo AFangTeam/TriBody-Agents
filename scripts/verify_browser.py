@@ -122,6 +122,38 @@ def main() -> int:
                     m_page.wait_for_timeout(600)
                     assert m_page.locator("#orbitFull canvas").is_visible()
                     checks["narrow_viewport_orbit"] = True
+
+                    # 4. Verify independent single-planet active pulse WITHOUT any active links
+                    pulse_page = ctx.new_page()
+                    pulse_page.on("pageerror", lambda e: errors.append(f"pulse pageerror: {e}"))
+                    pulse_page.route("**/api/state*", lambda route: route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps({
+                            "is_demo": False,
+                            "server_time": "2026-12-09T00:00:00Z",
+                            "routing": {"summary_zh": "测试单星脉冲", "summary_en": "Single-node pulse test"},
+                            "orbit": {
+                                "is_demo": False,
+                                "server_time": "2026-12-09T00:00:00Z",
+                                "nodes": [
+                                    {"id": "hub", "name": "Hub", "provider": "Gemini", "color": "#3B82F6", "accent": "#7C3AED", "radius": 0.59, "active": False, "concurrent": 0, "satellites": [], "pressure": "normal", "remaining_pct": 80},
+                                    {"id": "executor", "name": "Executor", "provider": "Codex", "color": "#10A37F", "accent": "#34D399", "radius": 0.31, "active": True, "concurrent": 1, "satellites": [{"id": "S-1", "label": "Solo work"}], "pressure": "normal", "remaining_pct": 65},
+                                    {"id": "advisor", "name": "Advisor", "provider": "Claude", "color": "#D97757", "accent": "#FFB547", "radius": 0.34, "active": False, "concurrent": 0, "satellites": [], "pressure": "normal", "remaining_pct": 55},
+                                ],
+                                "links": [],
+                                "events": [],
+                            },
+                        }),
+                    ))
+                    pulse_page.goto(f"{base}/orbit", wait_until="networkidle")
+                    pulse_page.wait_for_timeout(400)
+                    assert pulse_page.locator("#orbitFull").get_attribute("data-active-pulses") == "executor"
+                    snap1 = pulse_page.locator("#orbitFull canvas").screenshot()
+                    pulse_page.wait_for_timeout(650)
+                    snap2 = pulse_page.locator("#orbitFull canvas").screenshot()
+                    assert snap1 != snap2, "Active planet without links must animate visible pulse frames"
+                    checks["independent_single_planet_pulse_without_links"] = True
                 finally:
                     browser.close()
         finally:

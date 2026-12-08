@@ -1,8 +1,9 @@
-"""Zero-permission optional telemetry collectors (JSON drop-in inbox + generic file watcher)."""
+"""Zero-permission optional telemetry collectors (JSON drop-in inbox + opt-in session metadata)."""
 
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -11,26 +12,13 @@ from .store import TriBodyStore
 
 
 class InboxCollector:
-    """Ingests structured JSON event files dropped into `<data_dir>/inbox/`.
-
-    Requires zero OS permissions: any local script, cron job, or agent hook can write
-    a `.json` file into `data/inbox/` and TriBody applies it atomically on poll.
-
-    Supported payloads (single object or list of objects):
-      {"type": "quota", "role": "executor", "remaining_pct": 68.0, "burn_rate_pct_per_h": 6.2, "resets_at": "..."}
-      {"type": "session", "session_id": "S-1", "role": "executor", "label": "Run tests", "status": "running"}
-      {"type": "dispatch", "source": "hub", "target": "executor", "kind": "dispatch", "summary": "...", "status": "active"}
-      {"type": "task", "title": "...", "owner": "executor", "stage": "execute", "progress": 60}
-      {"type": "decision", "question": "...", "options": ["A", "B"], "recommended": "A"}
-      {"type": "tokens", "date": "2026-12-09", "hub": 120000, "executor": 480000, "advisor": 24000}
-    """
+    """Ingests structured JSON event files dropped into `<data_dir>/inbox/`."""
 
     def __init__(self, store: TriBodyStore) -> None:
         self.store = store
         self.inbox_dir = store.data_dir / "inbox"
         self.processed_dir = self.inbox_dir / "processed"
         self.inbox_dir.mkdir(parents=True, exist_ok=True)
-        self._last_mtime_ns = -1
 
     def poll(self, min_interval_sec: float = 0.0) -> int:
         if not self.inbox_dir.exists():
@@ -48,7 +36,6 @@ class InboxCollector:
                 self.processed_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.processed_dir / f"{int(time.time())}-{path.name}"
                 path.replace(dest)
-                # Keep processed history bounded
                 old = sorted(self.processed_dir.glob("*.json"))
                 for stale in old[:-100]:
                     stale.unlink(missing_ok=True)
@@ -134,3 +121,70 @@ class InboxCollector:
             )
             return True
         return False
+
+
+def collect_local_sessions_metadata(
+    store: TriBodyStore,
+    enabled_override: bool | None = None,
+    sessions_dir: Path | None = None,
+    now_ts: float | None = None,
+) -> dict[str, Any]:
+    """Opt-in metadata-only collector for standard local Codex session files.
+
+    Privacy & safety guarantees:
+    - Disabled by default (`collectors.codex_sessions.enabled = false`). Performs ZERO reads when off.
+    - Reads ONLY file counts and `mtime` (NEVER reads file contents, transcripts, tokens, or cookies).
+    - Emits ONLY sanitized generic satellite IDs/labels with zero filesystem/home paths.
+    - Never fabricates quota percentages.
+    """
+    cfg = store.get_config().get("collectors", {}).get("codex_sessions", {})
+    enabled = bool(cfg.get("enabled", False)) if enabled_override is None else bool(enabled_override)
+    if not enabled:
+        return {"enabled": False, "scanned": False, "active_count": 0, "satellites": []}
+
+    active_window = int(cfg.get("active_window_seconds", 600))
+    max_sats = int(cfg.get("max_satellites", 6))
+    now = time.time() if now_ts is None else now_ts
+
+    if sessions_dir is not None:
+        base_dir = sessions_dir.expanduser().resolve()
+    else:
+        codex_home = os.environ.get("CODEX_HOME")
+        base_dir = (Path(codex_home).expanduser() / "sessions") if codex_home else (Path.home() / ".codex" / "sessions")
+
+    if not base_dir.exists() or not base_dir.is_dir():
+        return {"enabled": True, "scanned": True, "active_count": 0, "satellites": []}
+
+    recent_mtimes: list[float] = []
+    for p in base_dir.rglob("*.jsonl"):
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        age = now - st.st_mtime
+        if 0 <= age <= active_window:
+            recent_mtimes.append(st.st_mtime)
+
+    recent_mtimes.sort(reverse=True)
+    active_count = len(recent_mtimes)
+    satellites: list[dict[str, Any]] = []
+
+    # Mark stale collector-owned satellites idle first
+    for existing in store.get_sessions():
+        sid = str(existing.get("session_id", ""))
+        if sid.startswith("COL-EXE-") and existing.get("status") == "running":
+            store.upsert_session(sid, role="executor", label=str(existing.get("label", "")), status="idle")
+
+    for idx, mtime in enumerate(recent_mtimes[:max_sats], start=1):
+        age_min = max(0, int((now - mtime) // 60))
+        sid = f"COL-EXE-{idx:02d}"
+        label = f"活跃执行会话 #{idx}（{age_min}m 前活跃）"
+        store.upsert_session(sid, role="executor", label=label, status="running")
+        satellites.append({"session_id": sid, "role": "executor", "label": label, "age_minutes": age_min})
+
+    return {
+        "enabled": True,
+        "scanned": True,
+        "active_count": active_count,
+        "satellites": satellites,
+    }

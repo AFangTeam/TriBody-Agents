@@ -416,6 +416,18 @@
           const isWorking = !!(nodeData?.active || linkActive(p.id, 'executor') || linkActive('hub', p.id) || linkActive('advisor', p.id));
           const breath = isWorking ? 0.5 + 0.5 * Math.sin(clock / 950) : 0;
 
+          // Independent expanding 3D pulse rings whenever a planet is actively working (even without any active link!)
+          if (nodeData?.active) {
+            for (let k = 0; k < 2; k++) {
+              const phase = (clock / 2100 + k * 0.5) % 1;
+              drawCurve(
+                ring(m.at, m.radius + 0.08 + phase * 0.30, 0.44),
+                w, h, m.accent,
+                { alpha: (1 - phase) * 0.62, width: 1.8, samples: 44 }
+              );
+            }
+          }
+
           paint.push({ z: p.z, draw: () => sphere(p, r, m.color) });
           paint.push({
             z: p.z + 0.001,
@@ -456,6 +468,8 @@
           b.style.zIndex = String(Math.round(100 - p.z * 10));
         }
 
+        const activeNodes = (state?.nodes || []).filter(n => n.active).map(n => n.id);
+        root.dataset.activePulses = activeNodes.join(',');
         paint.sort((a, b) => b.z - a.z);
         for (const item of paint) item.draw();
 

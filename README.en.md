@@ -62,7 +62,9 @@ Running multiple AI models side by side usually creates two headaches: burning s
 - **Zero-Permission Menu-Bar Dropdown (`M`) & Pop-Out Widget (`/widget`)**: get the exact compact menu-bar overview inside your browser or installed Web App without granting any macOS or Windows system permissions.
 - **Supervision-First iPad / LAN Mode (`--lan --read-only-lan`)**: open the Cockpit or `/orbit` on an iPad on the same Wi-Fi to supervise progress—deliberately **without** per-agent direct-chat steering clutter.
 - **Installable PWA**: use macOS Safari *Add to Dock*, Chrome/Edge *Install App*, or iPad Safari *Add to Home Screen* to run TriBody in its own standalone window.
-- **Bilingual (`中文` / `EN`) & Dark/Light Themes**: Simplified Chinese by default with instant one-click English switching.
+- **Configurable Real Executor Runner (`dispatch --exec`)**: Ships a configurable command template (default `codex exec`; dry-run by default, add `--run --wait --verify-cmd` to execute without `shell=True` or credential forwarding), driving `queued → running → done_unverified → verified`, automatic SHA-256 verification, and live orbit handoff arcs.
+- **Opt-In Metadata-Only Session Collector (`collect --once / --watch`)**: Off by default; when explicitly enabled, reads only file counts and `mtime` from `~/.codex/sessions` (**never reads transcripts, never exposes local paths, never fabricates quotas**) so live planets naturally orbit real active satellites.
+- **Critical-Project Advisor Override**: For high-stakes projects you care deeply about, use `--priority critical`, `routing.must_consult_projects`, and `gate --override` so budget-saving rules never over-optimize away Advisor review (logged transparently with `override=true`).
 
 ---
 
@@ -146,8 +148,14 @@ python3 -m tribody status --lang en
 # 3. Spin up a 3D Session Satellite around Executor
 python3 -m tribody session S-01 --role executor --label "Run test suite" --status running
 
-# 4. Light up a live Dispatch light stream from Hub -> Executor
+# 4. Light up a live Dispatch light stream (or add --exec codex --run --wait --verify-cmd to run a real Executor + SHA-256 verification)
 python3 -m tribody dispatch --from hub --to executor --kind dispatch "Implement CSV export + tests"
+
+# 5. (Optional) Explicitly run the opt-in metadata-only local session collector
+python3 -m tribody collect --once --enable
+
+# 6. (Optional) Force Advisor consultation on a critical project (don't over-save!)
+python3 -m tribody status --priority critical --lang en --json
 ```
 
 See [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) for the complete REST API, zero-permission `data/inbox/` drop-in collector, SessionStart hook integration (`--hook`), and deterministic SHA-256 verification CLI.

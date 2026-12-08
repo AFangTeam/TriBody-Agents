@@ -59,9 +59,21 @@ Supported event objects (single JSON object or JSON array):
 ## CLI Equivalents
 
 ```bash
-# Evaluate dynamic routing (supports --hook for SessionStart hook injection)
-python3 -m tribody status --lang en
+# Evaluate dynamic routing (supports --priority critical for high-stakes projects & --hook for SessionStart injection)
+python3 -m tribody status --lang zh
+python3 -m tribody status --priority critical --json
 python3 -m tribody status --hook
+
+# Dispatch a real Executor via configured template (dry-run by default; add --run --wait --verify-cmd to execute & verify)
+python3 -m tribody dispatch --exec codex "Implement CSV exporter"
+python3 -m tribody dispatch --exec codex --run --wait --workspace . --verify-cmd "python -m unittest discover -s tests" "Implement CSV exporter"
+
+# Opt-in metadata-only local session collector (off by default; reads mtime/count only, zero transcript or path leaks)
+python3 -m tribody collect --once --enable
+python3 -m tribody collect --watch --enable --interval 15
+
+# Reserve an Advisor gate slot (add --override for explicit critical-project consultations)
+python3 -m tribody gate --event-id gate-001 --gate major_plan_fork --reason "Critical architecture review" --override
 
 # Update observed quota (with optional reset timestamp)
 python3 -m tribody quota executor --remaining 64.5 --burn 7.2 --window "5h window" --resets-at "2026-12-09T14:00:00Z"

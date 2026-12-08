@@ -1,4 +1,4 @@
-"""Dynamic budget-aware routing and scarce-advisor 5h gate ledger."""
+"""Dynamic budget-aware routing, critical-project advisor override, and 5h gate ledger."""
 
 from __future__ import annotations
 
@@ -74,7 +74,14 @@ def reserve_advisor_gate(
     event_id: str,
     gate: str,
     reason: str = "",
+    override: bool = False,
 ) -> dict[str, Any]:
+    """Reserve a scarce-advisor gate slot.
+
+    When `override=True` (explicit critical-project request so the system doesn't
+    over-save advisor tokens), bypasses the automatic quota block while still
+    recording `override=True` transparently in the 5h rolling ledger.
+    """
     config = store.get_config()
     allowed_gates = config.get("advisor_gates", {}).get(
         "allowed_gates",
@@ -91,7 +98,7 @@ def reserve_advisor_gate(
         return {"allowed": False, "code": "duplicate_event_id", "event_id": event_id}
 
     budget = evaluate_gate_budget(store.get_quotas(), existing, config)
-    if budget["remaining"] <= 0:
+    if budget["remaining"] <= 0 and not override:
         return {
             "allowed": False,
             "code": "budget_exhausted" if budget["mode"] != "circuit_breaker" else "advisor_circuit_breaker",
@@ -102,13 +109,15 @@ def reserve_advisor_gate(
         "event_id": event_id,
         "gate": gate,
         "reason": reason.strip(),
+        "override": bool(override),
         "at": utc_now(),
     }
     store.append_gate(record)
     updated_budget = evaluate_gate_budget(store.get_quotas(), existing + [record], config)
     return {
         "allowed": True,
-        "code": "reserved",
+        "code": "reserved_override" if override else "reserved",
+        "override": bool(override),
         "record": record,
         "budget": updated_budget,
     }
@@ -119,6 +128,8 @@ def evaluate_routing(
     gate_records: list[dict[str, Any]],
     config: dict[str, Any],
     now: dt.datetime | None = None,
+    priority: str = "normal",
+    project: str | None = None,
 ) -> dict[str, Any]:
     now = now or dt.datetime.now(dt.timezone.utc)
     r_cfg = config.get("routing", {})
@@ -128,6 +139,7 @@ def evaluate_routing(
     hub_name = roles.get("hub", {}).get("name", "Hub")
     exec_name = roles.get("executor", {}).get("name", "Executor")
     adv_name = roles.get("advisor", {}).get("name", "Advisor")
+    adv_provider = roles.get("advisor", {}).get("provider", "Claude")
 
     def fresh_pct(role: str) -> float | None:
         q = quotas.get(role, {})
@@ -144,6 +156,10 @@ def evaluate_routing(
     exec_rec = float(r_cfg.get("executor_recovery_threshold_pct", 20.0))
     adv_brk = float(r_cfg.get("advisor_breaker_threshold_pct", 30.0))
     adv_no_src = float(r_cfg.get("advisor_no_source_read_pct", 40.0))
+
+    must_list = [str(p).strip().lower() for p in r_cfg.get("must_consult_projects", []) if str(p).strip()]
+    project_hit = bool(project and project.strip().lower() in must_list)
+    force_advisor = (priority == "critical") or project_hit
 
     budget = evaluate_gate_budget(quotas, gate_records, config, now=now)
 
@@ -175,9 +191,17 @@ def evaluate_routing(
 
     notes_en: list[str] = []
     notes_zh: list[str] = []
-    if adv_pct is not None and adv_pct < adv_no_src:
+    if adv_pct is not None and adv_pct < adv_no_src and not force_advisor:
         notes_en.append(f"Keep {adv_name} off raw source reads (<{adv_no_src:.0f}%).")
         notes_zh.append(f"禁止 {adv_name} 直接翻大源码（<{adv_no_src:.0f}%）。")
+
+    if force_advisor:
+        notes_en.append(
+            f"Critical-project override active: consult {adv_name} ({adv_provider}) on major_plan_fork before building (logged with override=true)."
+        )
+        notes_zh.append(
+            f"重要项目直请顾问生效：开工前必须请示 {adv_name}（{adv_provider}）定方案/把关（绕过过度省额，账本记 override=true）。"
+        )
 
     gate_en = f"Advisor gates left: {budget['remaining']}/{budget['limit']} ({budget['window_hours']:g}h)."
     gate_zh = f"顾问自动关口余 {budget['remaining']}/{budget['limit']} 次（{budget['window_hours']:g}h）。"
@@ -185,6 +209,12 @@ def evaluate_routing(
     return {
         "tier": tier,
         "recommended_hub": recommended_hub,
+        "priority": priority,
+        "must_consult": force_advisor,
+        "consult_target": "advisor" if force_advisor else None,
+        "consult_provider": adv_provider if force_advisor else None,
+        "override": force_advisor,
+        "required_gate": "major_plan_fork" if force_advisor else None,
         "summary_en": " ".join([summary_en, *notes_en, gate_en]),
         "summary_zh": "".join([summary_zh, *notes_zh, gate_zh]),
         "gate_budget": budget,

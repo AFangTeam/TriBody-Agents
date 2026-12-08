@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## v0.3.0 — 2026-12-09
+- **Opus 5.5 审阅闭环升级（兑现 E59 全片口播承诺）**：
+  - **真实派单执行器（`tribody/executor.py`）**：新增 `dispatch --exec codex [--run --wait --timeout --verify-cmd]`，配置化命令模板、默认干跑不误触发、不走 `shell=True`、不转发凭据，完整驱动 `queued → running → done_unverified → verified` 状态链并自动执行 SHA-256 验真与星盘回执光流。
+  - **可选只读元数据采集器（`tribody/collectors.py`）**：新增 `collect --once / --watch --enable`，默认关闭零读取，显式开启后仅统计 `~/.codex/sessions` 活跃数量与修改时间（不读正文、对外零路径泄露、不编造额度）。
+  - **重要项目「防省过头」顾问开关（`tribody/routing.py`）**：新增 `status --priority critical`、`routing.must_consult_projects` 与 `gate --override`，强制走顾问关口并在 5h 账本透明记录 `override=true`；同步补进工作流访谈问卷第 6 问。
+  - **单星独立脉冲环（`web/orbit.js`）**：任意星球 `node.active=true` 时独立绘制 3D 扩散脉冲环，不再依赖拉出连线。
+
 ## v0.2.2 — 2026-12-09
 - **中文优先默认体验**：根目录 `README.md`、GitHub About、Web App（`/`、`/orbit`、`/widget`）、PWA 清单、Demo 遥测、CLI `status` 与实景截图全部切换为 **简体中文优先**，同时保留完整英文入口 `README.en.md`、`README.zh-CN.md` 兼容跳转与界面右上角 `中文 / EN` 一键切换。
 

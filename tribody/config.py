@@ -58,6 +58,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "advisor_no_source_read_pct": 40.0,
         "quota_stale_after_seconds": 21600,
         "rework_stop_limit": 3,
+        "must_consult_projects": [],
+    },
+    "executors": {
+        "codex": {
+            "command": ["codex", "exec", "{prompt}"],
+            "timeout_seconds": 600,
+            "max_log_bytes": 16384,
+        }
+    },
+    "collectors": {
+        "codex_sessions": {
+            "enabled": False,
+            "active_window_seconds": 600,
+            "max_satellites": 6,
+        }
     },
     "advisor_gates": {
         "window_seconds": 18000,

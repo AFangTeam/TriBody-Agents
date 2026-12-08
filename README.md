@@ -60,7 +60,9 @@
 - **免权限仿菜单栏下拉窗（`M`）与独立小窗（`/widget`）**：保留菜单栏最常用的速览、拍板与任务电量条体验，完全基于浏览器实现，Mac / Windows 用户零权限负担。
 - **纯监工定位的 iPad 局域网模式（`--lan --read-only-lan`）**：同一 Wi-Fi 下 iPad 浏览器打开即可专心监工，**刻意移除分 Agent 单聊/遥控面板**，避免界面冗杂。
 - **PWA 桌面/平板化**：支持 Mac Safari「添加到程序坞」、Chrome/Edge「安装应用」与 iPad Safari「添加到主屏幕」，获得独立应用窗口体验。
-- **中文默认 + 英文可选、暗/亮双主题**：开箱即简体中文界面，右上角一键切换英文（`EN`）。
+- **真实派单执行器（`dispatch --exec`）**：内置可配置命令模板（默认 `codex exec`，默认仅打印干跑、加 `--run --wait --verify-cmd` 真实调度，不走 shell、不转发凭据），完整驱动 `queued → running → done_unverified → verified` 状态链并自动做 SHA-256 验真、点亮星盘派单/回执光流。
+- **可选只读本机会话采集（`collect --once / --watch`）**：默认关闭，显式开启后仅统计标准 `~/.codex/sessions` 的活跃文件数量与修改时间（**不读对话正文、不读凭据、对外零路径泄露、不编造额度**），让实盘星盘自然长出活跃卫星。
+- **重要项目「防省过头」直请顾问开关**：针对你在意的重点项目，可通过 `python3 -m tribody status --priority critical`、`routing.must_consult_projects` 与 `gate --override` 强制请顾问把关，并在 5h 账本透明记录 `override=true`。
 
 ---
 
@@ -144,8 +146,14 @@ python3 -m tribody status
 # 3. 给执行星球挂上一颗运行中的 3D Session 卫星
 python3 -m tribody session S-01 --role executor --label "运行单元测试" --status running
 
-# 4. 点亮一条 中枢 -> 执行 的派单光流连线
+# 4. 点亮一条 中枢 -> 执行 的派单光流连线（或加 --exec codex --run --wait --verify-cmd 真实调度执行器并自动验真）
 python3 -m tribody dispatch --from hub --to executor --kind dispatch "实现 CSV 导出与单测"
+
+# 5.（可选）显式开启本机只读会话元数据采集（默认关闭，不读内容、不暴露路径）
+python3 -m tribody collect --once --enable
+
+# 6.（可选）重要项目强制走顾问关口（防省过头）
+python3 -m tribody status --priority critical --json
 ```
 
 预期结果：

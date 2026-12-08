@@ -1,13 +1,16 @@
-"""Command-line interface for TriBody."""
+"""Command-line interface for TriBody Agents."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
+from .collectors import collect_local_sessions_metadata
 from .config import ensure_initialized, load_config, resolve_data_dir
+from .executor import dispatch_to_executor
 from .routing import evaluate_routing, reserve_advisor_gate
 from .server import run_server
 from .store import TriBodyStore
@@ -17,7 +20,7 @@ from .verify import create_receipt, verify_receipt
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="tribody",
-        description="TriBody: Three-body multi-agent orchestration cockpit & 3D orbital telemetry CLI.",
+        description="TriBody Agents: Three-body multi-agent orchestration cockpit & 3D orbital telemetry CLI.",
     )
     parser.add_argument("--data-dir", default=None, help="Workspace data directory (default: $TRIBODY_HOME or ./data)")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -34,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_status = sub.add_parser("status", help="Evaluate dynamic routing recommendation and gate budget")
     p_status.add_argument("--lang", choices=("en", "zh"), default="zh")
+    p_status.add_argument("--priority", choices=("normal", "critical"), default="normal", help="Set critical for important projects that must consult Advisor")
+    p_status.add_argument("--project", default=None, help="Project name to match against routing.must_consult_projects")
     p_status.add_argument("--hook", action="store_true", help="Output SessionStart hook JSON")
     p_status.add_argument("--json", action="store_true", help="Output structured JSON")
 
@@ -63,13 +68,27 @@ def main(argv: list[str] | None = None) -> int:
     pt_upd.add_argument("--owner", choices=("hub", "executor", "advisor"), default=None)
     pt_upd.add_argument("--notes", default=None)
 
-    p_disp = sub.add_parser("dispatch", help="Record a directed handoff between two roles")
-    p_disp.add_argument("--from", dest="source", choices=("hub", "executor", "advisor"), required=True)
-    p_disp.add_argument("--to", dest="target", choices=("hub", "executor", "advisor"), required=True)
+    p_disp = sub.add_parser("dispatch", help="Log a directed handoff or dispatch a real Executor command")
+    p_disp.add_argument("--from", dest="source", choices=("hub", "executor", "advisor"), default="hub")
+    p_disp.add_argument("--to", dest="target", choices=("hub", "executor", "advisor"), default="executor")
     p_disp.add_argument("--kind", choices=("dispatch", "receipt", "consult"), default="dispatch")
     p_disp.add_argument("--status", default="active")
     p_disp.add_argument("--task-id", default=None)
-    p_disp.add_argument("summary")
+    p_disp.add_argument("--exec", dest="exec_name", default=None, help="Executor template name (e.g. codex). Dry-run unless --run is set.")
+    p_disp.add_argument("--run", action="store_true", help="Actually spawn the configured executor (otherwise prints dry-run command)")
+    p_disp.add_argument("--wait", action="store_true", help="Wait for executor completion and collect logs/receipt")
+    p_disp.add_argument("--timeout", type=int, default=None, help="Execution timeout in seconds")
+    p_disp.add_argument("--workspace", default=".", help="Working directory for --exec")
+    p_disp.add_argument("--prompt-file", default=None, help="Read task brief from file instead of positional summary")
+    p_disp.add_argument("--verify-cmd", action="append", default=[], help="Allowlisted verification command to run after --exec --run --wait")
+    p_disp.add_argument("summary", nargs="?", default="")
+
+    p_col = sub.add_parser("collect", help="Opt-in metadata-only local session collector (no transcript reads)")
+    p_col.add_argument("--once", action="store_true", help="Run one metadata scan and exit")
+    p_col.add_argument("--watch", action="store_true", help="Continuously poll session metadata")
+    p_col.add_argument("--interval", type=float, default=10.0, help="Polling interval in seconds for --watch")
+    p_col.add_argument("--enable", action="store_true", help="Explicitly opt in for this invocation even if disabled in config.json")
+    p_col.add_argument("--sessions-dir", default=None, help="Override sessions directory (default: $CODEX_HOME/sessions or ~/.codex/sessions)")
 
     p_sess = sub.add_parser("session", help="Register or update an active session satellite")
     p_sess.add_argument("session_id")
@@ -82,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     p_gate.add_argument("--event-id", required=True)
     p_gate.add_argument("--gate", required=True)
     p_gate.add_argument("--reason", default="")
+    p_gate.add_argument("--override", action="store_true", help="Critical-project override (bypasses auto-saver cap, still recorded in 5h ledger)")
 
     p_ver = sub.add_parser("verify", help="Create or verify deterministic SHA-256 receipts")
     ver_sub = p_ver.add_subparsers(dest="ver_cmd", required=True)
@@ -119,7 +139,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "status":
-        routing = evaluate_routing(store.get_quotas(), store.get_gates(limit=100), store.get_config())
+        routing = evaluate_routing(
+            store.get_quotas(),
+            store.get_gates(limit=100),
+            store.get_config(),
+            priority=args.priority,
+            project=args.project,
+        )
         if args.json:
             print(json.dumps(routing, indent=2, ensure_ascii=False))
         elif args.hook:
@@ -165,15 +191,45 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "dispatch":
+        prompt_text = Path(args.prompt_file).read_text(encoding="utf-8") if args.prompt_file else args.summary
+        if args.exec_name:
+            out = dispatch_to_executor(
+                store=store,
+                executor_name=args.exec_name,
+                prompt=prompt_text,
+                workspace=Path(args.workspace),
+                execute=args.run,
+                wait=args.wait or True,
+                timeout=args.timeout,
+                task_id=args.task_id,
+                verify_commands=args.verify_cmd or None,
+            )
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+            return 0 if out.get("ok") else 1
         out = store.record_dispatch(
             source=args.source,
             target=args.target,
-            summary=args.summary,
+            summary=prompt_text,
             kind=args.kind,
             status=args.status,
             task_id=args.task_id,
         )
         print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "collect":
+        sdir = Path(args.sessions_dir) if args.sessions_dir else None
+        enabled_ov = True if args.enable else None
+        if args.watch:
+            try:
+                while True:
+                    res = collect_local_sessions_metadata(store, enabled_override=enabled_ov, sessions_dir=sdir)
+                    print(json.dumps(res, ensure_ascii=False), flush=True)
+                    time.sleep(max(2.0, args.interval))
+            except KeyboardInterrupt:
+                return 0
+        res = collect_local_sessions_metadata(store, enabled_override=enabled_ov, sessions_dir=sdir)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
 
     if args.cmd == "session":
@@ -188,7 +244,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "gate":
-        out = reserve_advisor_gate(store, event_id=args.event_id, gate=args.gate, reason=args.reason)
+        out = reserve_advisor_gate(
+            store,
+            event_id=args.event_id,
+            gate=args.gate,
+            reason=args.reason,
+            override=args.override,
+        )
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0 if out.get("allowed") else 2
 
