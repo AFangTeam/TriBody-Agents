@@ -301,6 +301,34 @@ class TriBodyCoreTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_orbit_renderer_power_and_gpu_guardrails(self) -> None:
+        import re
+
+        root = Path(__file__).resolve().parent.parent
+        orbit_js = (root / "web" / "orbit.js").read_text(encoding="utf-8")
+        orbit_code = re.sub(r"/\*[\s\S]*?\*/|//[^\n]*", "", orbit_js)
+        styles_css = (root / "web" / "styles.css").read_text(encoding="utf-8")
+        cockpit_js = (root / "web" / "cockpit.js").read_text(encoding="utf-8")
+        orbit_html = (root / "web" / "orbit.html").read_text(encoding="utf-8")
+        widget_js = (root / "web" / "widget.js").read_text(encoding="utf-8")
+
+        # Never regress to per-segment evenodd stencil clipping or per-frame layout reads
+        self.assertNotIn("clip('evenodd')", orbit_code)
+        self.assertNotIn('clip("evenodd")', orbit_code)
+        self.assertIn("IntersectionObserver", orbit_code)
+        self.assertIn("targetFrameMs", orbit_code)
+        self.assertIn("measureNodeSizes", orbit_code)
+
+        # Avoid live backdrop-filter blur on moving planet labels over the animated canvas
+        node_btn_start = styles_css.index(".orbit-nodes button {")
+        node_btn_block = styles_css[node_btn_start:styles_css.index("}", node_btn_start)]
+        self.assertNotIn("backdrop-filter", node_btn_block)
+
+        # Pause background polling while tab is hidden
+        for src in (cockpit_js, orbit_html, widget_js):
+            self.assertIn("visibilitychange", src)
+            self.assertIn("document.hidden", src)
+
 
 if __name__ == "__main__":
     unittest.main()

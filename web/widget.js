@@ -60,6 +60,11 @@
   }
 
   document.getElementById('widgetRefresh').onclick = poll;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) poll();
+  });
   poll();
-  setInterval(poll, 5000);
+  setInterval(() => {
+    if (!document.hidden) poll();
+  }, 5000);
 })();
