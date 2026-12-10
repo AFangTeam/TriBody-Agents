@@ -429,32 +429,83 @@ if (-not $failed) { throw "Empty stubs must fail" }
         self.assertEqual(inbox.poll(), 0)
 
     def test_atomic_writes_concurrent_retry_and_cleanup(self) -> None:
-        from tribody.config import save_config
+        from tribody.config import ensure_initialized, save_config
         from tribody.store import _atomic_write_json
         target = self.data_dir / 'atomic.json'
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            list(pool.map(lambda i: _atomic_write_json(target, {'value': i}), range(40)))
-            list(pool.map(lambda i: save_config(self.data_dir, {'project_name': str(i)}), range(20)))
-        self.assertIn(json.loads(target.read_text())['value'], range(40))
-        self.assertIn(load_config(self.data_dir)['project_name'], [str(i) for i in range(20)])
         original = Path.replace
-        attempts = []
-        def replace(source, destination):
-            attempts.append(source)
-            if len(attempts) < 3:
-                raise PermissionError('sharing violation')
-            return original(source, destination)
-        with patch.object(Path, 'replace', replace), patch('tribody.config.time.sleep'):
-            _atomic_write_json(target, {'value': 'retry'})
-        self.assertEqual(len(attempts), 3)
-        self.assertIn(f'.{os.getpid()}.', attempts[0].name)
-        with patch.object(Path, 'replace', side_effect=PermissionError('locked')), patch('tribody.config.time.sleep'):
-            with self.assertRaises(PermissionError):
-                _atomic_write_json(target, {'value': 'fail'})
-            with self.assertRaises(PermissionError):
-                save_config(self.data_dir, {})
-        self.assertEqual(json.loads(target.read_text())['value'], 'retry')
+        barrier = threading.Barrier(20)
+        counter_lock = threading.Lock()
+        active = peak = 0
+
+        def observed_replace(source, destination):
+            nonlocal active, peak
+            with counter_lock:
+                active += 1
+                peak = max(peak, active)
+            try:
+                # Widen the overlap window so this catches missing writer serialization
+                # on non-Windows hosts too, without depending on a sharing violation.
+                time.sleep(0.002)
+                return original(source, destination)
+            finally:
+                with counter_lock:
+                    active -= 1
+
+        def write(i):
+            barrier.wait(timeout=10)
+            for _ in range(3):
+                save_config(self.data_dir, {'project_name': str(i)})
+                ensure_initialized(self.data_dir)
+                self.assertIn(load_config(self.data_dir)['project_name'], [str(n) for n in range(20)])
+                _atomic_write_json(target, {'value': i})
+
+        with patch.object(Path, 'replace', observed_replace), ThreadPoolExecutor(max_workers=20) as pool:
+            list(pool.map(write, range(20)))
+        self.assertEqual(peak, 1, 'JSON replacements must not overlap within one process')
+        self.assertIn(json.loads(target.read_text())['value'], range(20))
+        self.assertIn(load_config(self.data_dir)['project_name'], [str(i) for i in range(20)])
         self.assertEqual(list(self.data_dir.glob('*.tmp')), [])
+
+        # Simulate an external process/antivirus holding the destination beyond
+        # the previous five-attempt window. Both public save and store writes retry.
+        for write_json in (
+            lambda: _atomic_write_json(target, {'value': 'retry'}),
+            lambda: save_config(self.data_dir, {'project_name': 'retry'}),
+        ):
+            attempts = []
+
+            def replace(source, destination):
+                attempts.append(source)
+                if len(attempts) < 10:
+                    raise PermissionError('external sharing violation')
+                return original(source, destination)
+
+            with patch.object(Path, 'replace', replace), patch('tribody.config.time.sleep') as sleep, patch(
+                'tribody.config.random.uniform', return_value=0.005
+            ) as jitter:
+                write_json()
+            self.assertEqual(len(attempts), 10)
+            self.assertEqual(sleep.call_count, 9)
+            self.assertEqual(jitter.call_count, 9)
+            for attempt, call in enumerate(sleep.call_args_list):
+                self.assertAlmostEqual(call.args[0], 0.015 * (1.5 ** attempt) + 0.005)
+            self.assertIn(f'.{os.getpid()}.', attempts[0].name)
+            self.assertEqual(list(self.data_dir.glob('*.tmp')), [])
+
+        for write_json in (
+            lambda: _atomic_write_json(target, {'value': 'fail'}),
+            lambda: save_config(self.data_dir, {'project_name': 'fail'}),
+        ):
+            with patch.object(Path, 'replace', side_effect=PermissionError('locked')) as replace_mock, patch(
+                'tribody.config.time.sleep'
+            ) as sleep:
+                with self.assertRaises(PermissionError):
+                    write_json()
+            self.assertEqual(replace_mock.call_count, 10)
+            self.assertEqual(sleep.call_count, 9)
+            self.assertEqual(json.loads(target.read_text())['value'], 'retry')
+            self.assertEqual(load_config(self.data_dir)['project_name'], 'retry')
+            self.assertEqual(list(self.data_dir.glob('*.tmp')), [])
 
     def test_lan_excludes_link_local_from_both_sources(self) -> None:
         from tribody.server import discover_lan_ips

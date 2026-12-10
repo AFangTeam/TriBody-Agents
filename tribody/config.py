@@ -5,11 +5,16 @@ from __future__ import annotations
 import copy
 import json
 import os
+import random
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any
+
+# Serialize config reads and JSON writes; nested helpers require a reentrant lock.
+_CONFIG_LOCK = threading.RLock()
 
 ROLE_IDS = ("hub", "executor", "advisor")
 
@@ -126,16 +131,17 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
 
 
 def load_config(data_dir: Path) -> dict[str, Any]:
-    cfg_path = data_dir / "config.json"
-    if not cfg_path.exists():
-        return copy.deepcopy(DEFAULT_CONFIG)
-    try:
-        user_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        if not isinstance(user_cfg, dict):
+    with _CONFIG_LOCK:
+        cfg_path = data_dir / "config.json"
+        if not cfg_path.exists():
             return copy.deepcopy(DEFAULT_CONFIG)
-        return deep_merge(DEFAULT_CONFIG, user_cfg)
-    except (OSError, ValueError):
-        return copy.deepcopy(DEFAULT_CONFIG)
+        try:
+            user_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if not isinstance(user_cfg, dict):
+                return copy.deepcopy(DEFAULT_CONFIG)
+            return deep_merge(DEFAULT_CONFIG, user_cfg)
+        except (OSError, ValueError):
+            return copy.deepcopy(DEFAULT_CONFIG)
 
 
 def _configure_console_utf8() -> None:
@@ -145,35 +151,39 @@ def _configure_console_utf8() -> None:
 
 
 def _replace_with_retry(source: Path, destination: Path) -> None:
-    for attempt in range(5):
-        try:
-            source.replace(destination)
-            return
-        except PermissionError:
-            if attempt == 4:
-                raise
-            time.sleep(0.01 * (2 ** attempt))
+    with _CONFIG_LOCK:
+        for attempt in range(10):
+            try:
+                source.replace(destination)
+                return
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.015 * (1.5 ** attempt) + random.uniform(0, 0.01))
 
 
 def _atomic_write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
-    try:
-        tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        _replace_with_retry(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+    with _CONFIG_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            _replace_with_retry(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def save_config(data_dir: Path, config: dict[str, Any]) -> Path:
-    merged = deep_merge(DEFAULT_CONFIG, config)
-    cfg_path = data_dir / "config.json"
-    _atomic_write_json(cfg_path, merged)
-    return cfg_path
+    with _CONFIG_LOCK:
+        merged = deep_merge(DEFAULT_CONFIG, config)
+        cfg_path = data_dir / "config.json"
+        _atomic_write_json(cfg_path, merged)
+        return cfg_path
 
 
 def ensure_initialized(data_dir: Path) -> Path:
-    cfg_path = data_dir / "config.json"
-    if not cfg_path.exists():
-        save_config(data_dir, DEFAULT_CONFIG)
-    return cfg_path
+    with _CONFIG_LOCK:
+        cfg_path = data_dir / "config.json"
+        if not cfg_path.exists():
+            save_config(data_dir, DEFAULT_CONFIG)
+        return cfg_path
