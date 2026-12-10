@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from .collectors import collect_local_sessions_metadata
-from .config import ensure_initialized, load_config, resolve_data_dir
+from .config import _configure_console_utf8, ensure_initialized, load_config, resolve_data_dir
 from .executor import dispatch_to_executor
 from .routing import evaluate_routing, reserve_advisor_gate
 from .server import run_server
@@ -18,6 +18,7 @@ from .verify import create_receipt, verify_receipt
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_console_utf8()
     parser = argparse.ArgumentParser(
         prog="tribody",
         description="TriBody Agents: Three-body multi-agent orchestration cockpit & 3D orbital telemetry CLI.",
@@ -199,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
                 prompt=prompt_text,
                 workspace=Path(args.workspace),
                 execute=args.run,
-                wait=args.wait or True,
+                wait=bool(args.wait or args.verify_cmd),
                 timeout=args.timeout,
                 task_id=args.task_id,
                 verify_commands=args.verify_cmd or None,

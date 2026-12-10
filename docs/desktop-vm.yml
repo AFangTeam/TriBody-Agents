@@ -2,7 +2,7 @@ name: Desktop VM verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
   workflow_dispatch:
 
@@ -53,6 +53,23 @@ jobs:
           if ($IsWindows) { & ./scripts/setup.ps1 } else { & bash scripts/setup.sh }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Verify Windows CMD setup entry point
+        if: runner.os == 'Windows'
+        run: |
+          $env:TRIBODY_NO_PAUSE = "1"
+          $env:TRIBODY_PYTHON = (Get-Command python).Source
+          cmd /c scripts\setup.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Chinese CLI without PYTHONUTF8
+        run: |
+          Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
+          $env:TRIBODY_HOME = Join-Path $env:RUNNER_TEMP "三体中文 workspace"
+          python -m tribody init
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m tribody status --json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run unit tests, onboarding smoke, privacy audit & JS syntax checks
         run: |
           python -m unittest discover -s tests -v
@@ -77,5 +94,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m playwright install chromium
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/verify_browser.py
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          python scripts/verify_browser.py 2>&1 | Tee-Object -FilePath artifacts/browser-report.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload browser verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}-py${{ matrix.python }}
+          path: artifacts/
+          if-no-files-found: warn

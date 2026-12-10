@@ -4,8 +4,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import sys
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -140,6 +147,83 @@ class TriBodyCoreTests(unittest.TestCase):
             self.assertIn("$PyCmd = @(Resolve-Python)", txt)
             self.assertIn("$PyCmd.Count", txt)
 
+    def test_windows_cmd_entry_points(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        for name in ("setup.cmd", "start.cmd", "start-demo.cmd"):
+            text = (root / "scripts" / name).read_text(encoding="utf-8")
+            self.assertIn("chcp 65001", text)
+            self.assertIn('set "PYTHONUTF8=1"', text)
+            self.assertIn('"%~dp0', text)
+            self.assertIn("TRIBODY_NO_PAUSE", text)
+            self.assertIn("exit /b %TRIBODY_EXIT%", text)
+        self.assertIn('-Demo -Open', (root / "scripts/start-demo.cmd").read_text())
+        self.assertIn('if "%~1"==""', (root / "scripts/start.cmd").read_text())
+
+    def test_python_resolver_rejects_empty_stubs(self) -> None:
+        import shutil
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        if not shell:
+            self.skipTest("PowerShell required; exercised on desktop CI")
+        root = Path(__file__).resolve().parent.parent
+        for name in ("setup.ps1", "start.ps1"):
+            text = (root / "scripts" / name).read_text()
+            resolver = text[text.index("function Resolve-Python"):text.index("\n\n$PyCmd")]
+            # Mock command discovery and executables, but execute the real resolver.
+            harness = r"""
+$ErrorActionPreference = "Stop"
+function Invoke-Good { $global:LASTEXITCODE = 0; "tribody-python-ok" }
+function Invoke-Empty { $global:LASTEXITCODE = 0 }
+function Invoke-Old { $global:LASTEXITCODE = 0; "too-old" }
+function Get-Command {
+    param($Name, $ErrorAction)
+    if ($script:Available.ContainsKey($Name)) {
+        [pscustomobject]@{Source = $script:Available[$Name]}
+    }
+}
+$env:TRIBODY_PYTHON = "preferred"
+$script:Available = @{preferred="Invoke-Good"; py="Invoke-Good"}
+$result = @(Resolve-Python)
+if ($result.Count -ne 1 -or $result[0] -ne "Invoke-Good") { throw "Override not preferred or nested array" }
+$script:Available.preferred = "Invoke-Empty"
+$result = @(Resolve-Python)
+if ($result.Count -ne 2 -or $result[1] -ne "-3") { throw "Empty stub accepted or py prefix lost" }
+$script:Available.py = "Invoke-Old"
+$script:Available.python = "C:\WindowsApps\python.exe"
+$script:Available.python3 = "Invoke-Good"
+$result = @(Resolve-Python)
+if ($result.Count -ne 1 -or $result[0] -ne "Invoke-Good") { throw "Fallback failed" }
+$script:Available.python = "Invoke-Good"
+$script:Available.python3 = "Invoke-Empty"
+$result = @(Resolve-Python)
+if ($result.Count -ne 1 -or $result[0] -ne "Invoke-Good") { throw "python fallback failed" }
+$script:Available.python = "Invoke-Empty"
+$failed = $false
+try { Resolve-Python } catch { $failed = $true }
+if (-not $failed) { throw "Empty stubs must fail" }
+"""
+            proc = subprocess.run([shell, "-NoProfile", "-Command", resolver + "\n" + harness],
+                                  capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, name + proc.stdout + proc.stderr)
+
+    def test_privacy_audit_windows_paths_in_batch_files(self) -> None:
+        import importlib.util
+        root = Path(__file__).resolve().parent.parent
+        spec = importlib.util.spec_from_file_location("privacy_audit", root / "scripts/privacy_audit.py")
+        audit = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(audit)
+        pattern = dict(audit.FORBIDDEN_PATTERNS)["personal_windows_home_path"]
+        prefix = "C:" + chr(92) + "Users" + chr(92)
+        for user in ("<user>", "YourName", "runneradmin", "Default", "Public"):
+            self.assertIsNone(pattern.search(prefix + user + chr(92)))
+        for user in ("Jane Doe", "someone", "Public-person"):
+            self.assertIsNotNone(pattern.search(prefix + user + chr(92)))
+        self.assertTrue({".cmd", ".bat"} <= audit.TEXT_SUFFIXES)
+        with tempfile.TemporaryDirectory() as tmp:
+            for suffix in (".cmd", ".bat"):
+                Path(tmp, "leak" + suffix).write_text(prefix + "someone" + chr(92), encoding="utf-8")
+            with patch.object(audit, "ROOT", Path(tmp)), patch("builtins.print"):
+                self.assertEqual(audit.main(), 1)
+
     def test_critical_priority_override_does_not_affect_normal_tasks(self) -> None:
         now = dt.datetime.now(dt.timezone.utc)
         iso = now.isoformat().replace("+00:00", "Z")
@@ -196,8 +280,8 @@ class TriBodyCoreTests(unittest.TestCase):
             # Fake codex executable on PATH -> full state chain + SHA-256 verification PASS
             fake_bin = self.data_dir / "fake_bin"
             fake_bin.mkdir()
-            fake_codex = fake_bin / "codex"
-            fake_codex.write_text("#!/bin/sh\necho 'fake codex completed'\nexit 0\n", encoding="utf-8")
+            fake_codex = fake_bin / ("codex.cmd" if os.name == "nt" else "codex")
+            fake_codex.write_text("@echo off\necho fake codex completed\nexit /b 0\n" if os.name == "nt" else "#!/bin/sh\necho 'fake codex completed'\nexit 0\n", encoding="utf-8")
             fake_codex.chmod(fake_codex.stat().st_mode | stat.S_IEXEC)
             os.environ["PATH"] = f"{fake_bin}{os.pathsep}{old_path}"
 
@@ -220,6 +304,218 @@ class TriBodyCoreTests(unittest.TestCase):
         finally:
             os.environ["PATH"] = old_path
 
+    def test_build_argv_windows_quotes_and_python_launchers(self) -> None:
+        from tribody.verify import _build_argv
+        cases = [
+            ('py -3 -m unittest', [sys.executable, '-m', 'unittest']),
+            ('python3.12.exe "a b.py"', [sys.executable, 'a b.py']),
+            ('"C:\\Program Files\\Python\\python.exe" "C:\\my tests\\test.py"',
+             [sys.executable, r'C:\my tests\test.py']),
+            ('tool.exe "" "hello world"', ['tool.exe', '', 'hello world']),
+        ]
+        with patch('tribody.verify.os', SimpleNamespace(name='nt')):
+            for command, expected in cases:
+                with self.subTest(command=command):
+                    self.assertEqual(_build_argv(command), expected)
+
+    def test_py_launcher_receipt_is_allowlisted(self) -> None:
+        ws = self.data_dir / 'repo'
+        ws.mkdir()
+        (ws / 'test_ok.py').write_text('import unittest\nclass T(unittest.TestCase):\n def test_ok(self): pass\n', encoding='utf-8')
+        receipt = self.data_dir / 'receipt.json'
+        create_receipt(ws, 'T-PY', ['py -3 -m unittest discover'], output_path=receipt)
+        self.assertEqual(verify_receipt(receipt)['verdict'], 'PASS')
+
+    def test_powershell_wrapper_and_batch_launchers(self) -> None:
+        from tribody.config import save_config
+        for suffix in ('.ps1', '.cmd', '.bat'):
+            save_config(self.data_dir, {'executors': {'custom': {'command': ['worker' + suffix, '{prompt}']}}})
+            for host in ('pwsh', 'powershell') if suffix == '.ps1' else ('unused',):
+                def which(name):
+                    return None if name == 'pwsh' and host == 'powershell' else name
+                with patch('tribody.executor.shutil.which', side_effect=which), patch(
+                    'tribody.executor.subprocess.run', return_value=SimpleNamespace(returncode=0, stdout='ok', stderr='')
+                ) as run:
+                    result = dispatch_to_executor(self.store, 'custom', '中文 prompt with spaces', self.data_dir, execute=True)
+                self.assertTrue(result['ok'])
+                argv = run.call_args.args[0]
+                expected = [host, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'] if suffix == '.ps1' else []
+                self.assertEqual(argv, expected + ['worker' + suffix, '中文 prompt with spaces'])
+                self.assertFalse(run.call_args.kwargs.get('shell', False))
+
+    def test_async_dispatch_closes_parent_log_and_windows_flags(self) -> None:
+        for platform in ('nt', 'posix'):
+            captured = []
+            def spawn(*args, **kwargs):
+                self.assertFalse(kwargs['stdout'].closed)
+                captured.append(kwargs['stdout'])
+                return SimpleNamespace(pid=123)
+            with patch('tribody.executor.os', SimpleNamespace(name=platform, environ=os.environ)), patch(
+                'tribody.executor.shutil.which', return_value=sys.executable
+            ), patch('tribody.executor.subprocess.CREATE_NO_WINDOW', 0x08000000, create=True), patch(
+                'tribody.executor.subprocess.Popen', side_effect=spawn
+            ) as popen:
+                result = dispatch_to_executor(self.store, 'codex', 'async', self.data_dir, execute=True, wait=False)
+            self.assertEqual(result['state'], 'running')
+            self.assertTrue(captured[0].closed)
+            self.assertEqual(popen.call_args.kwargs['creationflags'], 0x08000000 if platform == 'nt' else 0)
+
+    def test_real_async_dispatch(self) -> None:
+        from tribody.config import save_config
+        save_config(self.data_dir, {'executors': {'python': {
+            'command': [sys.executable, '-c', 'print("async completed")']
+        }}})
+        children = []
+        original = subprocess.Popen
+        def spawn(*args, **kwargs):
+            child = original(*args, **kwargs)
+            children.append(child)
+            return child
+        try:
+            with patch('tribody.executor.subprocess.Popen', side_effect=spawn):
+                result = dispatch_to_executor(self.store, 'python', 'async smoke', self.data_dir, execute=True, wait=False)
+            self.assertEqual(result['state'], 'running')
+            self.assertEqual(children[0].wait(timeout=10), 0)
+            self.assertIn('async completed', (self.data_dir / result['log_file']).read_text(encoding='utf-8'))
+        finally:
+            for child in children:
+                if child.poll() is None:
+                    child.kill()
+                child.wait(timeout=10)
+
+    def test_cli_wait_selection(self) -> None:
+        from tribody.__main__ import main
+        for flags, expected in (([], False), (['--wait'], True), (['--verify-cmd', 'py -3 -m unittest'], True)):
+            with patch('tribody.__main__._configure_console_utf8'), patch('builtins.print'), patch(
+                'tribody.__main__.dispatch_to_executor', return_value={'ok': True}
+            ) as dispatch:
+                self.assertEqual(main(['--data-dir', str(self.data_dir), 'dispatch', '--exec', 'codex', '--run', *flags, 'task']), 0)
+            self.assertIs(dispatch.call_args.kwargs['wait'], expected)
+
+    def test_console_utf8(self) -> None:
+        from tribody.config import _configure_console_utf8
+        stdout, stderr = Mock(), Mock()
+        with patch('tribody.config.sys.stdout', stdout), patch('tribody.config.sys.stderr', stderr):
+            _configure_console_utf8()
+        for stream in (stdout, stderr):
+            stream.reconfigure.assert_called_once_with(encoding='utf-8', errors='replace')
+
+    def test_inbox_concurrent_poll_and_archive_collisions(self) -> None:
+        inbox = InboxCollector(self.store)
+        event = inbox.inbox_dir / 'event.json'
+        for batch in range(2):
+            event.write_text(json.dumps({'type': 'task', 'title': f'batch {batch}'}), encoding='utf-8')
+            with patch('tribody.collectors.time.time', return_value=123), ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(lambda _: inbox.poll(), range(20)))
+            self.assertEqual(sum(results), 1)
+        self.assertEqual(len(self.store.get_tasks()), 2)
+        self.assertEqual(len(list(inbox.processed_dir.glob('*.json'))), 2)
+
+    def test_inbox_archive_retries(self) -> None:
+        inbox = InboxCollector(self.store)
+        event = inbox.inbox_dir / 'event.json'
+        event.write_text('{"type": "task", "title": "retry"}', encoding='utf-8')
+        original = Path.replace
+        attempts = []
+        def replace(source, destination):
+            if source == event:
+                attempts.append(source)
+                if len(attempts) < 3:
+                    raise PermissionError('sharing violation')
+            return original(source, destination)
+        with patch.object(Path, 'replace', replace), patch('tribody.config.time.sleep'):
+            self.assertEqual(inbox.poll(), 1)
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(inbox.poll(), 0)
+
+    def test_atomic_writes_concurrent_retry_and_cleanup(self) -> None:
+        from tribody.config import save_config
+        from tribody.store import _atomic_write_json
+        target = self.data_dir / 'atomic.json'
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda i: _atomic_write_json(target, {'value': i}), range(40)))
+            list(pool.map(lambda i: save_config(self.data_dir, {'project_name': str(i)}), range(20)))
+        self.assertIn(json.loads(target.read_text())['value'], range(40))
+        self.assertIn(load_config(self.data_dir)['project_name'], [str(i) for i in range(20)])
+        original = Path.replace
+        attempts = []
+        def replace(source, destination):
+            attempts.append(source)
+            if len(attempts) < 3:
+                raise PermissionError('sharing violation')
+            return original(source, destination)
+        with patch.object(Path, 'replace', replace), patch('tribody.config.time.sleep'):
+            _atomic_write_json(target, {'value': 'retry'})
+        self.assertEqual(len(attempts), 3)
+        self.assertIn(f'.{os.getpid()}.', attempts[0].name)
+        with patch.object(Path, 'replace', side_effect=PermissionError('locked')), patch('tribody.config.time.sleep'):
+            with self.assertRaises(PermissionError):
+                _atomic_write_json(target, {'value': 'fail'})
+            with self.assertRaises(PermissionError):
+                save_config(self.data_dir, {})
+        self.assertEqual(json.loads(target.read_text())['value'], 'retry')
+        self.assertEqual(list(self.data_dir.glob('*.tmp')), [])
+
+    def test_lan_excludes_link_local_from_both_sources(self) -> None:
+        from tribody.server import discover_lan_ips
+        with patch('tribody.server.socket.socket') as socket_mock, patch(
+            'tribody.server.socket.getaddrinfo', return_value=[
+                (None, None, None, None, (ip, 0)) for ip in ('169.254.2.3', '127.0.0.1', '192.168.1.2', '192.168.1.2')
+            ]
+        ):
+            socket_mock.return_value.__enter__.return_value.getsockname.return_value = ('169.254.1.2', 0)
+            self.assertEqual(discover_lan_ips(), ['192.168.1.2'])
+
+    def test_lan_hostname_timeout_returns_udp_snapshot(self) -> None:
+        from tribody.server import discover_lan_ips
+        release = threading.Event()
+        started = threading.Event()
+        workers = []
+
+        def slow_getaddrinfo(*args):
+            workers.append(threading.current_thread())
+            started.set()
+            release.wait(timeout=2)
+            return [(None, None, None, None, ('192.168.1.3', 0))]
+
+        with patch('tribody.server.socket.socket') as socket_mock, patch(
+            'tribody.server.socket.gethostname', return_value='offline.local'
+        ), patch('tribody.server.socket.getaddrinfo', side_effect=slow_getaddrinfo):
+            socket_mock.return_value.__enter__.return_value.getsockname.return_value = ('192.168.1.2', 0)
+            try:
+                before = time.monotonic()
+                ips = discover_lan_ips()
+                elapsed = time.monotonic() - before
+                self.assertTrue(started.is_set())
+                self.assertGreaterEqual(elapsed, 0.5)
+                self.assertLess(elapsed, 1.0)
+                self.assertEqual(ips, ['192.168.1.2'])
+                self.assertTrue(workers[0].daemon)
+            finally:
+                release.set()
+                for worker in workers:
+                    worker.join(timeout=1)
+            self.assertEqual(ips, ['192.168.1.2'])
+
+    def test_static_path_cannot_escape_to_sibling_with_shared_prefix(self) -> None:
+        app = TriBodyApp(self.data_dir)
+        app.web_dir = self.data_dir / 'web'
+        app.web_dir.mkdir()
+        sibling = self.data_dir / 'web-private'
+        sibling.mkdir()
+        (sibling / 'secret.txt').write_text('private', encoding='utf-8')
+        (app.web_dir / 'public.txt').write_text('public', encoding='utf-8')
+        handler = object.__new__(make_handler(app))
+        handler._send_file = Mock()
+        handler._send_json = Mock()
+        handler.path = '/../web-private/secret.txt'
+        handler.do_GET()
+        handler._send_file.assert_not_called()
+        self.assertEqual(handler._send_json.call_args.args[1], 404)
+        handler.path = '/public.txt'
+        handler.do_GET()
+        handler._send_file.assert_called_once_with((app.web_dir / 'public.txt').resolve())
+
     def test_metadata_collector_opt_in_and_zero_home_path_leak(self) -> None:
         sample_dir = self.data_dir / "fake_sessions"
         sample_dir.mkdir()
@@ -240,6 +536,23 @@ class TriBodyCoreTests(unittest.TestCase):
         self.assertNotIn(str(Path.home()), dumped)
         self.assertNotIn("NEVER_READ_THIS", dumped)
         self.assertNotIn("rollout-a", dumped)
+
+    def test_metadata_collector_timestamp_tolerance(self) -> None:
+        sample_dir = self.data_dir / "timestamp_sessions"
+        sample_dir.mkdir()
+        session_file = sample_dir / "rollout.jsonl"
+        session_file.write_text("{}\n", encoding="utf-8")
+        mtime = session_file.stat().st_mtime
+        active_window = self.config["collectors"]["codex_sessions"]["active_window_seconds"]
+        for age, expected in ((-0.5, 1), (-5.0, 1), (-5.5, 0), (-60.0, 0),
+                              (active_window, 1), (active_window + 1, 0)):
+            with self.subTest(age=age):
+                result = collect_local_sessions_metadata(
+                    self.store, enabled_override=True, sessions_dir=sample_dir,
+                    now_ts=mtime + age,
+                )
+                self.assertEqual(result["active_count"], expected)
+                self.assertEqual(len(result["satellites"]), expected)
 
     def test_read_only_lan_blocks_non_loopback_post(self) -> None:
         app = TriBodyApp(self.data_dir, demo_mode=False, listen_host="0.0.0.0", listen_port=8765, read_only_lan=True)

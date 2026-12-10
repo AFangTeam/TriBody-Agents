@@ -45,8 +45,8 @@ After confirmation, execute:
    python3 scripts/verify_setup.py
    ```
 5. **Launch the Cockpit**:
-   - Instant visual preview: `bash scripts/start.sh --demo` (Windows: `powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo`)
-   - Clean live workspace: `bash scripts/start.sh` (Windows: `powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1`)
+   - Instant visual preview: `bash scripts/start.sh --demo` (Windows: double-click `scripts\start-demo.cmd` or `powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo -Open`)
+   - Clean live workspace: `bash scripts/start.sh` (Windows: double-click `scripts\start.cmd` or `powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Open`)
 6. **Report back clearly**:
    - Local workspace path (`data/config.json`)
    - Cockpit URL (`http://127.0.0.1:8765/`)

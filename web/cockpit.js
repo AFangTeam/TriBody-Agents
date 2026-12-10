@@ -517,8 +517,8 @@
         $('lanBody').innerHTML = `
           <p style="font-size:13px;margin:8px 0">${t('lanLocalOnly')}</p>
           <code class="code-snippet">bash scripts/start.sh --lan --read-only-lan</code>
-          <p class="empty-note">Windows PowerShell:</p>
-          <code class="code-snippet">powershell -ExecutionPolicy Bypass -File .\\scripts\\start.ps1 -Lan -ReadOnlyLan</code>
+          <p class="empty-note">${t('lanFirewall')}</p>
+          <code class="code-snippet">scripts\\start.cmd -Lan -ReadOnlyLan -Open</code>
         `;
         return;
       }
@@ -528,6 +528,7 @@
       ];
       $('lanBody').innerHTML = `
         <p style="font-size:13px;margin:8px 0">${t('lanActiveNote')}</p>
+        <p class="empty-note">${t('lanFirewall')}</p>
         ${rows.map(r => `
           <div class="lan-url-row">
             <span><strong>${r.label}</strong> · ${esc(r.url)}</span>
@@ -752,7 +753,9 @@
     const key = e.key.toLowerCase();
     if ((e.metaKey || e.ctrlKey) && key === 'k') {
       e.preventDefault();
-      $('cmdBtn').click();
+      if (e.repeat) return;
+      if ($('cmdDialog').open) $('cmdDialog').close();
+      else $('cmdBtn').click();
       return;
     }
     if (key === 'escape') { toggleMenuBar(false); return; }

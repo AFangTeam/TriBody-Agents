@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 import os
 import time
+import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
+from .config import _replace_with_retry
 from .store import TriBodyStore
 
 
@@ -15,12 +18,17 @@ class InboxCollector:
     """Ingests structured JSON event files dropped into `<data_dir>/inbox/`."""
 
     def __init__(self, store: TriBodyStore) -> None:
+        self._lock = threading.RLock()
         self.store = store
         self.inbox_dir = store.data_dir / "inbox"
         self.processed_dir = self.inbox_dir / "processed"
         self.inbox_dir.mkdir(parents=True, exist_ok=True)
 
     def poll(self, min_interval_sec: float = 0.0) -> int:
+        with self._lock:
+            return self._poll_locked(min_interval_sec)
+
+    def _poll_locked(self, min_interval_sec: float) -> int:
         if not self.inbox_dir.exists():
             return 0
         applied = 0
@@ -34,8 +42,8 @@ class InboxCollector:
                     if isinstance(item, dict) and self._apply_event(item):
                         applied += 1
                 self.processed_dir.mkdir(parents=True, exist_ok=True)
-                dest = self.processed_dir / f"{int(time.time())}-{path.name}"
-                path.replace(dest)
+                dest = self.processed_dir / f"{int(time.time())}-{uuid.uuid4().hex}-{path.name}"
+                _replace_with_retry(path, dest)
                 old = sorted(self.processed_dir.glob("*.json"))
                 for stale in old[:-100]:
                     stale.unlink(missing_ok=True)
@@ -162,7 +170,7 @@ def collect_local_sessions_metadata(
         except OSError:
             continue
         age = now - st.st_mtime
-        if 0 <= age <= active_window:
+        if -5.0 <= age <= active_window:
             recent_mtimes.append(st.st_mtime)
 
     recent_mtimes.sort(reverse=True)
