@@ -83,6 +83,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: Verify Windows process and filesystem E2E
+        if: runner.os == 'Windows'
+        run: |
+          python scripts/verify_windows_e2e.py --report artifacts/windows-e2e-report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Verify clean ZIP archive installation
         run: |
           python scripts/verify_release_install.py
@@ -98,7 +104,7 @@ jobs:
           python scripts/verify_browser.py 2>&1 | Tee-Object -FilePath artifacts/browser-report.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Upload browser verification report
+      - name: Upload desktop verification reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
