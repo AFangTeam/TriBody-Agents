@@ -170,7 +170,7 @@ def collect_local_sessions_metadata(
         except OSError:
             continue
         age = now - st.st_mtime
-        if 0 <= age <= active_window:
+        if -5.0 <= age <= active_window:
             recent_mtimes.append(st.st_mtime)
 
     recent_mtimes.sort(reverse=True)

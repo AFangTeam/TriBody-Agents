@@ -537,6 +537,23 @@ if (-not $failed) { throw "Empty stubs must fail" }
         self.assertNotIn("NEVER_READ_THIS", dumped)
         self.assertNotIn("rollout-a", dumped)
 
+    def test_metadata_collector_timestamp_tolerance(self) -> None:
+        sample_dir = self.data_dir / "timestamp_sessions"
+        sample_dir.mkdir()
+        session_file = sample_dir / "rollout.jsonl"
+        session_file.write_text("{}\n", encoding="utf-8")
+        mtime = session_file.stat().st_mtime
+        active_window = self.config["collectors"]["codex_sessions"]["active_window_seconds"]
+        for age, expected in ((-0.5, 1), (-5.0, 1), (-5.5, 0), (-60.0, 0),
+                              (active_window, 1), (active_window + 1, 0)):
+            with self.subTest(age=age):
+                result = collect_local_sessions_metadata(
+                    self.store, enabled_override=True, sessions_dir=sample_dir,
+                    now_ts=mtime + age,
+                )
+                self.assertEqual(result["active_count"], expected)
+                self.assertEqual(len(result["satellites"]), expected)
+
     def test_read_only_lan_blocks_non_loopback_post(self) -> None:
         app = TriBodyApp(self.data_dir, demo_mode=False, listen_host="0.0.0.0", listen_port=8765, read_only_lan=True)
         handler_cls = make_handler(app)
