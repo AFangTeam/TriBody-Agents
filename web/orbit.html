@@ -93,7 +93,10 @@
         }).join('');
       }
 
+      let pollTimer = 0;
       async function poll() {
+        clearTimeout(pollTimer);
+        if (document.hidden) return;
         try {
           const params = new URLSearchParams({ lang: i18n.getLang() });
           if (forceDemo) params.set('demo', forceDemo);
@@ -104,8 +107,18 @@
         } catch {
           scene.offline();
         }
-        setTimeout(poll, 4000);
+        if (!document.hidden) {
+          pollTimer = setTimeout(poll, 4000);
+        }
       }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          clearTimeout(pollTimer);
+        } else {
+          poll();
+        }
+      });
 
       document.querySelectorAll('[data-set-lang]').forEach(b => b.onclick = () => { i18n.setLang(b.dataset.setLang); poll(); });
       window.addEventListener('tribody-lang', renderSide);

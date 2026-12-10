@@ -572,6 +572,7 @@
 
   async function refresh() {
     clearTimeout(pollTimer);
+    if (document.hidden) return;
     try {
       state = await api(`/api/state?lang=${encodeURIComponent(i18n.getLang())}`);
       renderAll();
@@ -581,9 +582,19 @@
       $('statusText').textContent = t('statusOffline');
       orbitScene.offline();
     } finally {
-      pollTimer = setTimeout(refresh, 5000);
+      if (!document.hidden) {
+        pollTimer = setTimeout(refresh, 5000);
+      }
     }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearTimeout(pollTimer);
+    } else {
+      refresh();
+    }
+  });
 
   // Event bindings
   $('menuBarBtn').onclick = e => { e.stopPropagation(); toggleMenuBar(); };

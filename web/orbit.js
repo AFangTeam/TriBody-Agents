@@ -1,6 +1,16 @@
 /* TriBody 3D Optical-Volume Orbital Visualizer
  * Renders three customizable planetary agents, pulsing activity rings,
  * Bezier light-stream handoffs, and 3D orbiting session satellites.
+ *
+ * Performance architecture:
+ * - Zero per-segment ctx.clip('evenodd'): uses a 4-bucket painter's algorithm
+ *   interleaved around the 3 depth-sorted spheres with analytic ray-circle
+ *   edge clipping and batched Canvas 2D strokes.
+ * - Pre-baked sphere textures and radial glow sprites.
+ * - Adaptive power-saving frame pacing (60fps dragging, 20-30fps focused,
+ *   1-4fps unfocused, 0fps when hidden / offscreen / collapsed) using setTimeout
+ *   between throttled frames so Chromium avoids 120Hz VSync wakeups.
+ * - Cached DOM measurements & transform-only positioning to eliminate layout thrashing.
  */
 (() => {
   'use strict';
@@ -69,6 +79,11 @@
       const syncEl = $('.orbit-sync');
       const demoBadge = $('.orbit-demo-badge');
       const stage = $('.orbit-stage');
+      const routeEls = {
+        dispatch: $('[data-route="dispatch"]'),
+        receipt: $('[data-route="receipt"]'),
+        consult: $('[data-route="consult"]'),
+      };
 
       let state = null;
       let selected = null;
@@ -85,12 +100,29 @@
       let clock = 0;
       let previous = 0;
       let frameId = 0;
+      let timerId = 0;
       let drag = null;
       let suppressClick = false;
+      let isInView = true;
+      let windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
       let points = [];
-      let paint = [];
+      let sinYaw = 0;
+      let cosYaw = 1;
+      let sinPitch = 0;
+      let cosPitch = 1;
+      let baseScale = 1;
+
       const textures = new Map();
+      const glowSprites = new Map();
       const nodeButtons = {};
+      const nodeSizes = {};
+      const lastNodePos = {};
+      const lastButtonHtml = {};
+      const lastRouteState = {};
+      let lastActivePulses = null;
+
+      // 4 depth buckets interleaved around the 3 depth-sorted spheres
+      const buckets = [0, 1, 2, 3].map(() => ({ strokes: new Map(), dots: [] }));
 
       for (const [id, m] of Object.entries(models)) {
         const b = document.createElement('button');
@@ -101,6 +133,8 @@
         b.onclick = () => choose(id);
         nodesLayer.append(b);
         nodeButtons[id] = b;
+        nodeSizes[id] = { w: 96, h: 40 };
+        lastNodePos[id] = { tx: NaN, ty: NaN, zi: '' };
       }
 
       const A = models.hub.at;
@@ -122,97 +156,183 @@
       };
 
       function ring(center, r, tilt, turn = 0) {
+        const sinTilt = Math.sin(tilt);
+        const cosTilt = Math.cos(tilt);
+        const sinTurn = Math.sin(turn);
+        const cosTurn = Math.cos(turn);
         return u => {
           const a = u * Math.PI * 2;
           const x = r * Math.cos(a);
           const z = r * Math.sin(a);
-          const y = z * Math.sin(tilt);
-          const zz = z * Math.cos(tilt);
+          const y = z * sinTilt;
+          const zz = z * cosTilt;
           return [
-            center[0] + x * Math.cos(turn) - y * Math.sin(turn),
-            center[1] + x * Math.sin(turn) + y * Math.cos(turn),
+            center[0] + x * cosTurn - y * sinTurn,
+            center[1] + x * sinTurn + y * cosTurn,
             center[2] + zz,
           ];
         };
       }
 
+      function updateCamera(w, h) {
+        sinYaw = Math.sin(yaw);
+        cosYaw = Math.cos(yaw);
+        sinPitch = Math.sin(pitch);
+        cosPitch = Math.cos(pitch);
+        baseScale = Math.min(w / 5.7, h / 3.55) * zoom * 9;
+      }
+
       function project(v, w, h) {
-        let [x, y, z] = v;
-        [x, z] = [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)];
-        [y, z] = [y * Math.cos(pitch) - z * Math.sin(pitch), y * Math.sin(pitch) + z * Math.cos(pitch)];
-        const scale = Math.min(w / 5.7, h / 3.55) * zoom * 9 / (9 + z);
-        return { x: w * 0.5 + panX + x * scale, y: h * 0.54 + panY - y * scale, z, scale };
+        const vx = v[0];
+        const vy = v[1];
+        const vz = v[2];
+        const cx = vx * cosYaw + vz * sinYaw;
+        const z1 = -vx * sinYaw + vz * cosYaw;
+        const cy = vy * cosPitch - z1 * sinPitch;
+        const cz = vy * sinPitch + z1 * cosPitch;
+        const scale = baseScale / (9 + cz);
+        return {
+          x: w * 0.5 + panX + cx * scale,
+          y: h * 0.54 + panY - cy * scale,
+          z: cz,
+          cx,
+          cy,
+          scale,
+        };
+      }
+
+      function isOccludedBy(x, y, z, p) {
+        const dx = x - p.x;
+        const dy = y - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= p.r2) return false;
+        return z > p.z - Math.sqrt(p.r2 - d2) / p.scale;
       }
 
       function occluded(x, y, z) {
-        return points.some(p => {
-          const r = p.r || p.scale * models[p.id].radius;
-          const d = Math.hypot(x - p.x, y - p.y);
-          return d < r && z > p.z - Math.sqrt(Math.max(0, r * r - d * d)) / p.scale;
-        });
-      }
-
-      function clipDepth(z, w, h) {
-        for (const p of points) {
-          const r = p.scale * models[p.id].radius;
-          const dz = (p.z - z) * p.scale;
-          if (dz >= r) continue;
-          const cut = dz <= 0 ? r : Math.sqrt(r * r - dz * dz);
-          ctx.beginPath();
-          ctx.rect(-w, -h, w * 3, h * 3);
-          ctx.moveTo(p.x + cut, p.y);
-          ctx.arc(p.x, p.y, cut, 0, Math.PI * 2);
-          ctx.clip('evenodd');
+        for (let i = 0; i < points.length; i++) {
+          if (isOccludedBy(x, y, z, points[i])) return true;
         }
+        return false;
       }
 
-      function glowDot(p, r, color, alpha, w, h) {
-        paint.push({
-          z: p.z,
-          draw() {
-            if (occluded(p.x, p.y, p.z)) return;
-            ctx.save();
-            clipDepth(p.z, w, h);
-            ctx.globalAlpha = alpha;
-            const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.4);
-            g.addColorStop(0, color);
-            g.addColorStop(0.28, color + 'b0');
-            g.addColorStop(1, color + '00');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, r * 3.4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = document.documentElement.dataset.theme === 'dark' ? '#eaffff' : color;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, r * 0.6, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          },
-        });
+      function clipOutOfCircle(inX, inY, outX, outY, p) {
+        const dx = outX - inX;
+        const dy = outY - inY;
+        const fx = inX - p.x;
+        const fy = inY - p.y;
+        const a = dx * dx + dy * dy;
+        if (a < 1e-6) return null;
+        const b = 2 * (fx * dx + fy * dy);
+        const c = fx * fx + fy * fy - p.r2;
+        const disc = b * b - 4 * a * c;
+        if (disc < 0) return null;
+        const rootT = (-b + Math.sqrt(disc)) / (2 * a);
+        if (rootT <= 0 || rootT >= 1) return null;
+        return [inX + rootT * dx, inY + rootT * dy];
       }
 
-      function drawCurve(pathFn, w, h, color, { alpha = 1, width = 1, dashed = false, samples = 56 } = {}) {
+      function bucketOf(z) {
+        if (z > points[0].z) return 0;
+        if (z > points[1].z) return 1;
+        if (z > points[2].z) return 2;
+        return 3;
+      }
+
+      function addStrokeSeg(bucketIdx, color, width, alpha, ax, ay, bx, by) {
+        const qAlpha = Math.round(alpha * 100) / 100;
+        if (qAlpha <= 0.01) return;
+        const key = `${color}|${width}|${qAlpha}`;
+        const map = buckets[bucketIdx].strokes;
+        let batch = map.get(key);
+        if (!batch) {
+          batch = { color, width, alpha: qAlpha, segs: [] };
+          map.set(key, batch);
+        }
+        batch.segs.push(ax, ay, bx, by);
+      }
+
+      function getGlowSprite(color, isDark) {
+        const key = `${color}:${isDark ? 1 : 0}`;
+        let sprite = glowSprites.get(key);
+        if (!sprite) {
+          const size = 64;
+          const half = size / 2;
+          const outer = 30;
+          sprite = document.createElement('canvas');
+          sprite.width = size;
+          sprite.height = size;
+          const c = sprite.getContext('2d');
+          const g = c.createRadialGradient(half, half, 0, half, half, outer);
+          g.addColorStop(0, color);
+          g.addColorStop(0.28, color + 'b0');
+          g.addColorStop(1, color + '00');
+          c.fillStyle = g;
+          c.beginPath();
+          c.arc(half, half, outer, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = isDark ? '#eaffff' : color;
+          c.beginPath();
+          c.arc(half, half, outer * (0.6 / 3.4), 0, Math.PI * 2);
+          c.fill();
+          glowSprites.set(key, sprite);
+        }
+        return sprite;
+      }
+
+      function glowDot(p, r, color, alpha, coreAccent = null) {
+        if (occluded(p.x, p.y, p.z)) return;
+        const b = bucketOf(p.z);
+        buckets[b].dots.push({ x: p.x, y: p.y, r, color, alpha, coreAccent });
+      }
+
+      function drawCurve(pathFn, w, h, color, { alpha = 1, width = 1, dashed = false, samples = 48 } = {}) {
+        let prev = project(pathFn(0), w, h);
         for (let i = 0; i < samples; i++) {
-          if (dashed && i % 4 >= 2) continue;
-          const a = project(pathFn(i / samples), w, h);
-          const b = project(pathFn((i + 1) / samples), w, h);
-          const depth = (a.z + b.z) / 2;
-          paint.push({
-            z: depth,
-            draw() {
-              if (occluded((a.x + b.x) / 2, (a.y + b.y) / 2, depth)) return;
-              ctx.save();
-              clipDepth(depth, w, h);
-              ctx.globalAlpha = alpha * (depth > 0 ? 0.62 : 1);
-              ctx.strokeStyle = color;
-              ctx.lineWidth = width;
-              ctx.beginPath();
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(b.x, b.y);
-              ctx.stroke();
-              ctx.restore();
-            },
-          });
+          const next = project(pathFn((i + 1) / samples), w, h);
+          if (dashed && i % 4 >= 2) {
+            prev = next;
+            continue;
+          }
+          let ax = prev.x;
+          let ay = prev.y;
+          let bx = next.x;
+          let by = next.y;
+          const depth = (prev.z + next.z) * 0.5;
+          const bIdx = bucketOf(depth);
+
+          // Spheres with index >= bIdx are drawn AFTER this bucket and naturally occlude it.
+          // Only clip against spheres already drawn (index < bIdx) whose front cap bulges closer.
+          let hidden = false;
+          for (let s = 0; s < bIdx; s++) {
+            const sp = points[s];
+            const occA = isOccludedBy(ax, ay, prev.z, sp);
+            const occB = isOccludedBy(bx, by, next.z, sp);
+            if (occA && occB) {
+              hidden = true;
+              break;
+            }
+            if (occA) {
+              const clipped = clipOutOfCircle(ax, ay, bx, by, sp);
+              if (!clipped) { hidden = true; break; }
+              ax = clipped[0];
+              ay = clipped[1];
+            } else if (occB) {
+              const clipped = clipOutOfCircle(bx, by, ax, ay, sp);
+              if (!clipped) { hidden = true; break; }
+              bx = clipped[0];
+              by = clipped[1];
+            } else if (isOccludedBy((ax + bx) * 0.5, (ay + by) * 0.5, depth, sp)) {
+              hidden = true;
+              break;
+            }
+          }
+
+          if (!hidden) {
+            const segAlpha = alpha * (depth > 0 ? 0.62 : 1);
+            addStrokeSeg(bIdx, color, width, segAlpha, ax, ay, bx, by);
+          }
+          prev = next;
         }
       }
 
@@ -224,7 +344,7 @@
         let phase = 0;
         if (p.id === 'executor' && hubPt) {
           angle = Math.atan2(hubPt.y - p.y, hubPt.x - p.x);
-          const dist = Math.hypot(...B.map((v, i) => v - A[i])) || 1;
+          const dist = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) || 1;
           lz = Math.max(-0.95, Math.min(0.95, (p.z - hubPt.z) / dist));
           phase = Math.round((lz + 1) * 16);
           lz = phase / 16 - 1;
@@ -268,25 +388,82 @@
         ctx.restore();
       }
 
-      function globeGrid(id, w, h) {
-        const m = models[id];
+      // Batched front-hemisphere wireframe drawn right on top of its sphere (2 strokes per planet, 0 clips)
+      function drawGlobeGrid(p, w, h) {
+        const m = models[p.id];
         const spin = clock / 18000;
-        const local = (x, y, z) => [
-          m.at[0] + x * Math.cos(spin) + z * Math.sin(spin),
-          m.at[1] + y,
-          m.at[2] - x * Math.sin(spin) + z * Math.cos(spin),
-        ];
+        const cosSpin = Math.cos(spin);
+        const sinSpin = Math.sin(spin);
+        const ax = m.at[0];
+        const ay = m.at[1];
+        const az = m.at[2];
+        const rad = m.radius;
+
+        const projectLocal = (lx, ly, lz) => project([
+          ax + lx * cosSpin + lz * sinSpin,
+          ay + ly,
+          az - lx * sinSpin + lz * cosSpin,
+        ], w, h);
+
+        const isFront = q => (
+          (q.cx - p.cx) * (-q.cx)
+          + (q.cy - p.cy) * (-q.cy)
+          + (q.z - p.z) * (-9 - q.z)
+        ) > -0.01;
+
+        ctx.save();
+        ctx.lineWidth = 0.6;
+
+        // Latitudes (1 batched stroke)
+        ctx.globalAlpha = 0.2;
+        ctx.strokeStyle = '#cce7ff';
+        ctx.beginPath();
+        const latSamples = 36;
         for (const lat of [-0.5, 0, 0.5]) {
-          const rr = m.radius * Math.sqrt(1 - lat * lat);
-          drawCurve(u => local(rr * Math.cos(u * Math.PI * 2), m.radius * lat, rr * Math.sin(u * Math.PI * 2)), w, h, '#cce7ff', { alpha: 0.2, width: 0.6, samples: 40 });
+          const rr = rad * Math.sqrt(1 - lat * lat);
+          const ly = rad * lat;
+          let prev = projectLocal(rr, ly, 0);
+          let prevFront = isFront(prev);
+          for (let i = 1; i <= latSamples; i++) {
+            const a = (i / latSamples) * Math.PI * 2;
+            const cur = projectLocal(rr * Math.cos(a), ly, rr * Math.sin(a));
+            const curFront = isFront(cur);
+            if (prevFront && curFront) {
+              ctx.moveTo(prev.x, prev.y);
+              ctx.lineTo(cur.x, cur.y);
+            }
+            prev = cur;
+            prevFront = curFront;
+          }
         }
+        ctx.stroke();
+
+        // Longitudes (1 batched stroke)
+        ctx.globalAlpha = 0.16;
+        ctx.strokeStyle = '#dceaff';
+        ctx.beginPath();
+        const lonSamples = 32;
         for (let i = 0; i < 6; i++) {
           const phi = i * Math.PI / 6;
-          drawCurve(u => {
-            const a = u * Math.PI * 2;
-            return local(m.radius * Math.cos(a) * Math.cos(phi), m.radius * Math.sin(a), m.radius * Math.cos(a) * Math.sin(phi));
-          }, w, h, '#dceaff', { alpha: 0.16, width: 0.6, samples: 36 });
+          const cosPhi = Math.cos(phi);
+          const sinPhi = Math.sin(phi);
+          let prev = projectLocal(rad * cosPhi, 0, rad * sinPhi);
+          let prevFront = isFront(prev);
+          for (let j = 1; j <= lonSamples; j++) {
+            const a = (j / lonSamples) * Math.PI * 2;
+            const ca = Math.cos(a);
+            const cur = projectLocal(rad * ca * cosPhi, rad * Math.sin(a), rad * ca * sinPhi);
+            const curFront = isFront(cur);
+            if (prevFront && curFront) {
+              ctx.moveTo(prev.x, prev.y);
+              ctx.lineTo(cur.x, cur.y);
+            }
+            prev = cur;
+            prevFront = curFront;
+          }
         }
+        ctx.stroke();
+        ctx.restore();
       }
 
       function drawSatellites(id, nodeData, w, h) {
@@ -299,31 +476,12 @@
         const turn = id === 'hub' ? -0.35 : id === 'executor' ? 0.42 : 0.18;
         const satPath = ring(m.at, satRingR, tilt, turn);
 
-        // Faint dedicated satellite orbit track
-        drawCurve(satPath, w, h, m.accent, { alpha: 0.34, width: 0.9, dashed: true, samples: 48 });
+        drawCurve(satPath, w, h, m.accent, { alpha: 0.34, width: 0.9, dashed: true, samples: 44 });
 
         for (let i = 0; i < count; i++) {
           const phase = ((clock / (7500 + i * 900)) + i / count) % 1;
-          const pos3 = satPath(phase);
-          const sp = project(pos3, w, h);
-          glowDot(sp, 3.0, m.accent, 0.95, w, h);
-          // Mini solid satellite node core
-          paint.push({
-            z: sp.z - 0.01,
-            draw() {
-              if (occluded(sp.x, sp.y, sp.z)) return;
-              ctx.save();
-              clipDepth(sp.z, w, h);
-              ctx.fillStyle = m.accent;
-              ctx.strokeStyle = '#ffffffcc';
-              ctx.lineWidth = 0.8;
-              ctx.beginPath();
-              ctx.arc(sp.x, sp.y, 3.2, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-              ctx.restore();
-            },
-          });
+          const sp = project(satPath(phase), w, h);
+          glowDot(sp, 3.0, m.accent, 0.95, m.accent);
         }
       }
 
@@ -336,15 +494,14 @@
         if (!linkActive(src, tgt)) return false;
         const light = document.documentElement.dataset.theme !== 'dark';
         const ink = light ? ({ hub: '#2563eb', executor: '#059669', advisor: '#b45309' }[src] || color) : color;
-        drawCurve(pathFn, w, h, ink, { alpha: light ? 0.14 : 0.16, width: 7.5, samples: 52 });
-        drawCurve(pathFn, w, h, ink, { alpha: 0.78, width: 1.7, samples: 52 });
+        drawCurve(pathFn, w, h, ink, { alpha: light ? 0.14 : 0.16, width: 7.5, samples: 44 });
+        drawCurve(pathFn, w, h, ink, { alpha: 0.78, width: 1.7, samples: 44 });
 
-        // Active pulse rings around source & target planets
         for (const [id, offset] of [[src, 0], [tgt, 0.5]]) {
           const m = models[id];
           for (let i = 0; i < 2; i++) {
             const p = (clock / 2200 + offset + i * 0.5) % 1;
-            drawCurve(ring(m.at, m.radius + 0.07 + p * 0.24, 0.42), w, h, ink, { alpha: (1 - p) * 0.46, width: 1.3, samples: 40 });
+            drawCurve(ring(m.at, m.radius + 0.07 + p * 0.24, 0.42), w, h, ink, { alpha: (1 - p) * 0.46, width: 1.3, samples: 36 });
           }
         }
 
@@ -352,53 +509,113 @@
         for (let j = 11; j >= 0; j--) {
           const u = head - j * 0.014;
           if (u < 0) continue;
-          glowDot(project(pathFn(u), w, h), j === 0 ? 2.7 : 1.5, ink, (1 - j / 12) * 0.9, w, h);
+          glowDot(project(pathFn(u), w, h), j === 0 ? 2.7 : 1.5, ink, (1 - j / 12) * 0.9);
         }
         return true;
+      }
+
+      function flushBucket(bucket, isDark) {
+        for (const batch of bucket.strokes.values()) {
+          const segs = batch.segs;
+          if (!segs.length) continue;
+          ctx.globalAlpha = batch.alpha;
+          ctx.strokeStyle = batch.color;
+          ctx.lineWidth = batch.width;
+          ctx.beginPath();
+          for (let i = 0; i < segs.length; i += 4) {
+            ctx.moveTo(segs[i], segs[i + 1]);
+            ctx.lineTo(segs[i + 2], segs[i + 3]);
+          }
+          ctx.stroke();
+        }
+        const dots = bucket.dots;
+        for (let i = 0; i < dots.length; i++) {
+          const d = dots[i];
+          const sprite = getGlowSprite(d.color, isDark);
+          const rad = d.r * 3.4;
+          ctx.globalAlpha = d.alpha;
+          ctx.drawImage(sprite, d.x - rad, d.y - rad, rad * 2, rad * 2);
+          if (d.coreAccent) {
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = d.coreAccent;
+            ctx.strokeStyle = '#ffffffcc';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.arc(d.x, d.y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function measureNodeSizes() {
+        for (const [id, b] of Object.entries(nodeButtons)) {
+          const w = b.offsetWidth;
+          const h = b.offsetHeight;
+          if (w > 0 && h > 0) {
+            nodeSizes[id] = { w, h };
+          }
+        }
       }
 
       function draw() {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
-        const dpr = Math.min(devicePixelRatio || 1, 1.8);
+        const dpr = Math.min(devicePixelRatio || 1, 1.5);
         if (!w || !h) return;
-        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-          canvas.width = Math.round(w * dpr);
-          canvas.height = Math.round(h * dpr);
+        const targetW = Math.round(w * dpr);
+        const targetH = Math.round(h * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
+        updateCamera(w, h);
+
         const orbitPhase = (0.88 + clock / 44000) % 1;
         B.splice(0, 3, ...mainOrbit(orbitPhase));
 
-        paint = [];
-        const light = document.documentElement.dataset.theme !== 'dark';
+        for (let i = 0; i < 4; i++) {
+          buckets[i].strokes.clear();
+          buckets[i].dots.length = 0;
+        }
+
+        const isDark = document.documentElement.dataset.theme === 'dark';
+        const light = !isDark;
         const blue = models.hub.color;
         const mint = models.executor.color;
         const amber = models.advisor.color;
 
-        points = Object.entries(models).map(([id, m]) => ({ id, ...project(m.at, w, h) })).sort((a, b) => b.z - a.z);
+        points = Object.entries(models)
+          .map(([id, m]) => {
+            const pt = project(m.at, w, h);
+            const r = pt.scale * m.radius;
+            return { id, ...pt, r, r2: r * r };
+          })
+          .sort((a, b) => b.z - a.z);
 
         // Primary orbital path & armillary rings
-        drawCurve(tracks.main, w, h, light ? '#64748b' : '#94a3b8', { alpha: 0.32, width: 1 });
+        drawCurve(tracks.main, w, h, light ? '#64748b' : '#94a3b8', { alpha: 0.32, width: 1, samples: 48 });
         for (const [tilt, turn] of [[0.7, 0.4], [-0.65, -0.45]]) {
           const path = ring(A, 0.86, tilt, turn);
-          drawCurve(path, w, h, blue, { alpha: 0.52, width: 1, samples: 56 });
+          drawCurve(path, w, h, blue, { alpha: 0.52, width: 1, samples: 48 });
           for (let i = 0; i < 48; i++) {
             const u = path(i / 48);
             const k = i % 4 === 0 ? 1.07 : 1.032;
-            const v = u.map((x, j) => A[j] + (x - A[j]) * k);
-            drawCurve(s => u.map((x, j) => x + (v[j] - x) * s), w, h, light ? '#4e6aa2' : '#93c5fd', { alpha: 0.5, width: 0.7, samples: 1 });
+            const v = [A[0] + (u[0] - A[0]) * k, A[1] + (u[1] - A[1]) * k, A[2] + (u[2] - A[2]) * k];
+            drawCurve(s => (s === 0 ? u : v), w, h, light ? '#4e6aa2' : '#93c5fd', { alpha: 0.5, width: 0.7, samples: 1 });
           }
         }
-        drawCurve(ring(C, 0.50, 0.08), w, h, amber, { alpha: 0.65, width: 1.1, samples: 44 });
-        drawCurve(u => mainOrbit(orbitPhase - 0.14 + u * 0.14), w, h, mint, { alpha: 0.48, width: 2.1, samples: 24 });
+        drawCurve(ring(C, 0.50, 0.08), w, h, amber, { alpha: 0.65, width: 1.1, samples: 40 });
+        drawCurve(u => mainOrbit(orbitPhase - 0.14 + u * 0.14), w, h, mint, { alpha: 0.48, width: 2.1, samples: 20 });
 
         // Base transfer guide arcs
-        drawCurve(tracks.dispatch, w, h, blue, { alpha: 0.28, width: 1, samples: 44 });
-        drawCurve(tracks.receipt, w, h, mint, { alpha: 0.28, width: 1, samples: 44 });
-        drawCurve(tracks.consultHub, w, h, amber, { alpha: 0.22, width: 1, samples: 44 });
+        drawCurve(tracks.dispatch, w, h, blue, { alpha: 0.28, width: 1, samples: 36 });
+        drawCurve(tracks.receipt, w, h, mint, { alpha: 0.28, width: 1, samples: 36 });
+        drawCurve(tracks.consultHub, w, h, amber, { alpha: 0.22, width: 1, samples: 36 });
 
         // Active luminous transfer streams
         const dispLit = drawLightStream(tracks.dispatch, blue, 'hub', 'executor', w, h, 0.0);
@@ -407,84 +624,118 @@
           || drawLightStream(u => tracks.consultHub(1 - u), amber, 'advisor', 'hub', w, h, 0.18);
         drawLightStream(tracks.consultExec, amber, 'executor', 'advisor', w, h, 0.45);
 
-        points = Object.entries(models).map(([id, m]) => ({ id, ...project(m.at, w, h) })).sort((a, b) => b.z - a.z);
-        for (const p of points) {
+        const nodeMeta = new Map();
+        const nodesList = state?.nodes || [];
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
           const m = models[p.id];
-          const r = p.scale * m.radius;
-          p.r = r;
-          const nodeData = state?.nodes?.find(n => n.id === p.id);
+          const nodeData = nodesList.find(n => n.id === p.id);
           const isWorking = !!(nodeData?.active || linkActive(p.id, 'executor') || linkActive('hub', p.id) || linkActive('advisor', p.id));
           const breath = isWorking ? 0.5 + 0.5 * Math.sin(clock / 950) : 0;
+          nodeMeta.set(p.id, { nodeData, isWorking, breath });
 
-          // Independent expanding 3D pulse rings whenever a planet is actively working (even without any active link!)
+          // Independent expanding 3D pulse rings whenever a planet is actively working
           if (nodeData?.active) {
             for (let k = 0; k < 2; k++) {
               const phase = (clock / 2100 + k * 0.5) % 1;
               drawCurve(
                 ring(m.at, m.radius + 0.08 + phase * 0.30, 0.44),
                 w, h, m.accent,
-                { alpha: (1 - phase) * 0.62, width: 1.8, samples: 44 }
+                { alpha: (1 - phase) * 0.62, width: 1.8, samples: 36 }
               );
             }
           }
 
-          paint.push({ z: p.z, draw: () => sphere(p, r, m.color) });
-          paint.push({
-            z: p.z + 0.001,
-            draw() {
-              ctx.save();
-              clipDepth(p.z, w, h);
-              const outer = r + (isWorking ? 9 + breath * 5 : 3);
-              const g = ctx.createRadialGradient(p.x, p.y, r * 0.96, p.x, p.y, outer);
-              g.addColorStop(0, m.color + (isWorking ? '85' : '45'));
-              g.addColorStop(1, m.color + '00');
-              ctx.fillStyle = g;
-              ctx.beginPath();
-              ctx.arc(p.x, p.y, outer, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            },
-          });
-
-          globeGrid(p.id, w, h);
           drawSatellites(p.id, nodeData, w, h);
 
           if (selected === p.id || ['warning', 'critical'].includes(nodeData?.pressure)) {
             const ringCol = nodeData?.pressure === 'critical' ? '#f87171' : nodeData?.pressure === 'warning' ? '#f5a642' : m.color;
-            drawCurve(ring(m.at, m.radius + 0.08, 0.35), w, h, ringCol, { alpha: 0.72, width: 1.4, samples: 40 });
+            drawCurve(ring(m.at, m.radius + 0.08, 0.35), w, h, ringCol, { alpha: 0.72, width: 1.4, samples: 36 });
           }
+        }
 
-          // Position upright HTML label outside each sphere
+        // Painter's algorithm: Bucket 0 -> P0 -> Bucket 1 -> P1 -> Bucket 2 -> P2 -> Bucket 3
+        flushBucket(buckets[0], isDark);
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+          const m = models[p.id];
+          const { isWorking, breath } = nodeMeta.get(p.id);
+
+          // Soft atmospheric halo behind sphere (no clip needed: sphere covers center, closer spheres draw later)
+          const outer = p.r + (isWorking ? 9 + breath * 5 : 3);
+          const g = ctx.createRadialGradient(p.x, p.y, p.r * 0.96, p.x, p.y, outer);
+          g.addColorStop(0, m.color + (isWorking ? '85' : '45'));
+          g.addColorStop(1, m.color + '00');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, outer, 0, Math.PI * 2);
+          ctx.fill();
+
+          sphere(p, p.r, m.color);
+          drawGlobeGrid(p, w, h);
+          flushBucket(buckets[i + 1], isDark);
+        }
+
+        // Update floating HTML labels using cached sizes (zero layout reflow!)
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
           const b = nodeButtons[p.id];
-          const lw = b.offsetWidth || 96;
-          const lh = b.offsetHeight || 40;
-          let lx = p.id === 'hub' ? p.x - r - lw - 14 : p.x + r + 14;
+          const sz = nodeSizes[p.id] || { w: 96, h: 40 };
+          const lw = sz.w;
+          const lh = sz.h;
+          let lx = p.id === 'hub' ? p.x - p.r - lw - 14 : p.x + p.r + 14;
           let ly = p.y - lh / 2;
           if (lx < 8 || lx + lw > w - 8) {
             lx = p.x - lw / 2;
-            ly = p.id === 'hub' ? p.y + r + 10 : p.y - r - lh - 10;
+            ly = p.id === 'hub' ? p.y + p.r + 10 : p.y - p.r - lh - 10;
           }
-          b.style.transform = `translate3d(${Math.max(8, Math.min(w - lw - 8, lx))}px, ${Math.max(8, Math.min(h - lh - 8, ly))}px, 0)`;
-          b.style.zIndex = String(Math.round(100 - p.z * 10));
+          const tx = Math.round(Math.max(8, Math.min(w - lw - 8, lx)) * 2) / 2;
+          const ty = Math.round(Math.max(8, Math.min(h - lh - 8, ly)) * 2) / 2;
+          const zi = String(Math.round(100 - p.z * 10));
+          const prevPos = lastNodePos[p.id];
+          if (tx !== prevPos.tx || ty !== prevPos.ty) {
+            b.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+            prevPos.tx = tx;
+            prevPos.ty = ty;
+          }
+          if (zi !== prevPos.zi) {
+            b.style.zIndex = zi;
+            prevPos.zi = zi;
+          }
         }
 
-        const activeNodes = (state?.nodes || []).filter(n => n.active).map(n => n.id);
-        root.dataset.activePulses = activeNodes.join(',');
-        paint.sort((a, b) => b.z - a.z);
-        for (const item of paint) item.draw();
+        const activeStr = nodesList.filter(n => n.active).map(n => n.id).join(',');
+        if (activeStr !== lastActivePulses) {
+          root.dataset.activePulses = activeStr;
+          lastActivePulses = activeStr;
+        }
 
-        // Update floating route badges when streams are active
+        // Update floating route badges via compositor-only transform
         const labelSpecs = [
           ['dispatch', tracks.dispatch, 0.5, -18, dispLit],
           ['receipt', tracks.receipt, 0.52, 18, recLit],
           ['consult', tracks.consultHub, 0.52, -16, consLit],
         ];
         for (const [key, fn, u, dy, isLit] of labelSpecs) {
-          const el = $(`[data-route="${key}"]`);
-          const pt = project(fn(u), w, h);
-          el.style.left = `${pt.x}px`;
-          el.style.top = `${pt.y + dy}px`;
-          el.classList.toggle('lit', !!isLit);
+          const el = routeEls[key];
+          if (!el) continue;
+          const lit = !!isLit;
+          const prev = lastRouteState[key] || { x: NaN, y: NaN, lit: null };
+          if (lit !== prev.lit) {
+            el.classList.toggle('lit', lit);
+            prev.lit = lit;
+          }
+          if (lit || Number.isNaN(prev.x)) {
+            const pt = project(fn(u), w, h);
+            const rx = Math.round(pt.x * 2) / 2;
+            const ry = Math.round((pt.y + dy) * 2) / 2;
+            if (rx !== prev.x || ry !== prev.y) {
+              el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`;
+              prev.x = rx;
+              prev.y = ry;
+            }
+          }
+          lastRouteState[key] = prev;
         }
       }
 
@@ -568,13 +819,20 @@
             ? `${state.is_demo ? t('statusDemo') : t('statusLive')} · ${new Date(state.server_time).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-GB')}`
             : t('statusConnecting');
 
+        let labelsChanged = false;
         for (const [id, m] of Object.entries(models)) {
           const b = nodeButtons[id];
           b.style.setProperty('--node-color', m.color);
           const n = state?.nodes?.find(item => item.id === id);
           const satCount = n?.concurrent ? ` · ${n.concurrent}` : '';
-          b.innerHTML = `<strong>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}</strong><small>${esc(lang === 'zh' ? m.role_zh : m.role_en)}${satCount}</small>`;
+          const nextHtml = `<strong>${esc(m.name)}${m.provider ? ` · ${esc(m.provider)}` : ''}</strong><small>${esc(lang === 'zh' ? m.role_zh : m.role_en)}${satCount}</small>`;
+          if (nextHtml !== lastButtonHtml[id]) {
+            b.innerHTML = nextHtml;
+            lastButtonHtml[id] = nextHtml;
+            labelsChanged = true;
+          }
         }
+        if (labelsChanged) measureNodeSizes();
         renderDetail();
         renderEvents();
         invalidate();
@@ -642,48 +900,150 @@
         if (!e.target.closest('.orbit-tools')) resetView();
       });
 
-      const ro = new ResizeObserver(() => invalidate());
-      ro.observe(canvas);
-      const mo = new MutationObserver(() => invalidate());
-      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-      window.addEventListener('tribody-lang', renderLabels);
+      function hasActivity() {
+        if (state?.is_demo) return true;
+        if (state?.nodes?.some(n => n.active)) return true;
+        if (state?.links?.some(l => l.active)) return true;
+        return false;
+      }
+
+      function isHiddenOrCollapsed() {
+        return !root.isConnected || document.hidden || !isInView || stage.clientWidth === 0 || stage.clientHeight === 0;
+      }
+
+      function targetFrameMs() {
+        if (drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002) return 16;
+        if (windowFocused) return hasActivity() ? 33 : 50;
+        return hasActivity() ? 250 : 1000;
+      }
+
+      function cancelScheduled() {
+        if (frameId) {
+          cancelAnimationFrame(frameId);
+          frameId = 0;
+        }
+        if (timerId) {
+          clearTimeout(timerId);
+          timerId = 0;
+        }
+      }
+
+      function scheduleNext(waitMs) {
+        cancelScheduled();
+        if (isHiddenOrCollapsed()) {
+          previous = 0;
+          return;
+        }
+        if (waitMs <= 20) {
+          frameId = requestAnimationFrame(tick);
+        } else {
+          timerId = setTimeout(() => {
+            timerId = 0;
+            if (!isHiddenOrCollapsed()) {
+              frameId = requestAnimationFrame(tick);
+            } else {
+              previous = 0;
+            }
+          }, waitMs);
+        }
+      }
 
       function invalidate() {
         dirty = true;
-        if (!frameId) frameId = requestAnimationFrame(tick);
+        if (isHiddenOrCollapsed()) {
+          cancelScheduled();
+          return;
+        }
+        if (!frameId) {
+          if (timerId) {
+            clearTimeout(timerId);
+            timerId = 0;
+          }
+          frameId = requestAnimationFrame(tick);
+        }
       }
 
       function tick(now) {
         frameId = 0;
-        if (!root.isConnected || document.hidden) { previous = 0; return; }
-        const dt = previous ? Math.min(now - previous, 40) : 16;
+        if (isHiddenOrCollapsed()) {
+          previous = 0;
+          return;
+        }
+        const rawDt = previous ? Math.max(0, now - previous) : 16;
+        const targetMs = targetFrameMs();
+        if (!dirty && previous && rawDt < targetMs - 2) {
+          scheduleNext(targetMs - rawDt);
+          return;
+        }
         previous = now;
+        const inertiaDt = Math.min(rawDt, 40);
+        const clockDt = Math.min(rawDt, 1200);
         if (!drag && (Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002)) {
-          const decay = Math.exp(-dt / 180);
-          yaw += velocity * dt * 0.7;
-          pitch = Math.max(-0.85, Math.min(0.85, pitch + tiltVelocity * dt * 0.7));
+          const decay = Math.exp(-inertiaDt / 180);
+          yaw += velocity * inertiaDt * 0.7;
+          pitch = Math.max(-0.85, Math.min(0.85, pitch + tiltVelocity * inertiaDt * 0.7));
           velocity *= decay;
           tiltVelocity *= decay;
           dirty = true;
         }
         if (!paused) {
-          clock += dt;
+          clock += clockDt;
           dirty = true;
         }
         if (dirty) {
           draw();
           dirty = false;
         }
-        if (!paused || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002) {
-          frameId = requestAnimationFrame(tick);
+        if (!paused || drag || Math.abs(velocity) + Math.abs(tiltVelocity) > 0.00002) {
+          scheduleNext(targetFrameMs());
         }
       }
 
+      const ro = new ResizeObserver(() => {
+        measureNodeSizes();
+        if (isHiddenOrCollapsed()) {
+          cancelScheduled();
+        } else {
+          invalidate();
+        }
+      });
+      ro.observe(stage);
+
+      if (typeof IntersectionObserver !== 'undefined') {
+        const io = new IntersectionObserver(entries => {
+          isInView = entries.some(e => e.isIntersecting);
+          if (isInView) {
+            invalidate();
+          } else {
+            cancelScheduled();
+            previous = 0;
+          }
+        }, { threshold: 0.01 });
+        io.observe(stage);
+      }
+
+      const mo = new MutationObserver(() => invalidate());
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      window.addEventListener('tribody-lang', renderLabels);
+
+      window.addEventListener('focus', () => {
+        windowFocused = true;
+        invalidate();
+      });
+      window.addEventListener('blur', () => {
+        windowFocused = false;
+      });
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) invalidate();
+        if (document.hidden) {
+          cancelScheduled();
+          previous = 0;
+        } else {
+          invalidate();
+        }
       });
 
       renderLabels();
+      measureNodeSizes();
       invalidate();
 
       return {
