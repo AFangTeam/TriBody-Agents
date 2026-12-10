@@ -56,7 +56,7 @@
           </section>
         </div>
 
-        <button type="button" id="cmdBtn" data-i18n="btnCmd" title="Command palette (⌘K)">⌘K</button>
+        <button type="button" id="cmdBtn" data-i18n="btnCmd" title="Command palette">Ctrl+K</button>
         <button type="button" id="lanBtn" data-i18n="btnLan">iPad / LAN</button>
         <button type="button" id="demoToggle" class="demo-toggle" aria-pressed="false" data-i18n="btnDemoOff">Live Mode</button>
         <a class="nav-link" href="/orbit" target="_blank" rel="noopener" data-i18n="btnOrbitFull">3D Orbit ↗</a>
@@ -280,8 +280,8 @@
     </div>
   </dialog>
 
-  <!-- Command Palette (⌘K) -->
-  <dialog id="cmdDialog">
+  <!-- Command Palette -->
+  <dialog id="cmdDialog" aria-label="Command palette">
     <input id="cmdQuery" type="search" data-i18n-ph="cmdPlaceholder" placeholder="Search tasks or type > for actions…" autocomplete="off">
     <div id="cmdResults" class="cmd-results"></div>
     <div class="dialog-actions">
@@ -292,7 +292,7 @@
   <!-- Shortcuts Help (?) -->
   <dialog id="helpDialog">
     <h2 data-i18n="shortcutsTitle">Keyboard Shortcuts</h2>
-    <p class="empty-note"><code>1 / 2 / 3</code> Tabs · <code>M</code> Menu-Bar HUD · <code>⌘K</code> Command Palette</p>
+    <p class="empty-note"><code>1 / 2 / 3</code> Tabs · <code>M</code> Menu-Bar HUD · <code data-i18n="btnCmd">Ctrl+K</code> Command Palette</p>
     <p class="empty-note"><code>R</code> Refresh · <code>D</code> Demo Mode · <code>T</code> Theme · <code>N</code> New Task · <code>/</code> Filter</p>
     <div class="dialog-actions">
       <button type="button" data-close-modal data-i18n="btnClose">Close</button>

@@ -5,6 +5,9 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -135,12 +138,37 @@ def load_config(data_dir: Path) -> dict[str, Any]:
         return copy.deepcopy(DEFAULT_CONFIG)
 
 
+def _configure_console_utf8() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _replace_with_retry(source: Path, destination: Path) -> None:
+    for attempt in range(5):
+        try:
+            source.replace(destination)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.01 * (2 ** attempt))
+
+
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _replace_with_retry(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def save_config(data_dir: Path, config: dict[str, Any]) -> Path:
     merged = deep_merge(DEFAULT_CONFIG, config)
     cfg_path = data_dir / "config.json"
-    tmp_path = data_dir / "config.json.tmp"
-    tmp_path.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp_path.replace(cfg_path)
+    _atomic_write_json(cfg_path, merged)
     return cfg_path
 
 

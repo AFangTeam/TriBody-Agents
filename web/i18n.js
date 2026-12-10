@@ -3,6 +3,8 @@
   'use strict';
   const STORAGE_KEY = 'tribody-language';
 
+  const commandShortcut = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform) ? '⌘K' : 'Ctrl+K';
+
   const dict = {
     en: {
       brand: 'TriBody',
@@ -19,7 +21,7 @@
       btnWidget: 'Pop-out ↗',
       btnLan: 'iPad / LAN',
       btnMenuBar: 'HUD',
-      btnCmd: '⌘K',
+      btnCmd: commandShortcut,
       btnRefresh: 'Refresh',
       btnTheme: 'Theme',
       btnNewTask: '+ New Task',
@@ -95,7 +97,7 @@
       saveRoles: 'Save Role Config',
       saved: 'Saved',
       pwaHeading: 'Install as Zero-Permission Web App',
-      pwaLead: 'No native installer or macOS/Windows system permissions required. Use Safari "Add to Dock", Chrome/Edge "Install App", or iPad Safari "Add to Home Screen" for a standalone cockpit window.',
+      pwaLead: 'No native installer or macOS/Windows system permissions required. On Windows, start scripts/start.cmd and keep its console open, then use Chrome/Edge at localhost. Allow Python through Windows Firewall on Private networks only for LAN access. Use Safari "Add to Dock", Chrome/Edge "Install App", or iPad Safari "Add to Home Screen" for a standalone cockpit window.',
       popoverReady: 'All clear · Ready',
       popoverPending: '{n} decision(s) waiting',
       popoverRunning: '{n} task(s) running',
@@ -104,6 +106,7 @@
       popoverPopout: 'Pop-out HUD ↗',
       lanModalTitle: 'iPad & LAN Supervision',
       lanModalDesc: 'Supervise your Three-Body 3D Orbit and live tasks from an iPad or secondary screen on the same Wi-Fi — zero direct-chat clutter, zero native app permissions.',
+      lanFirewall: 'Windows Firewall: allow Python on trusted Private networks only. Open the address in Chrome or Edge.',
       lanLocalOnly: 'Currently listening on localhost only (127.0.0.1). Restart with --lan to allow iPad / LAN devices:',
       lanActiveNote: 'LAN supervision is active. Open either URL on your iPad (or add it to Home Screen):',
       lanReadOnlyOn: 'Read-only LAN protection is ON: remote browsers can supervise freely but cannot mutate tasks or config.',
@@ -164,7 +167,7 @@
       btnWidget: '独立小窗 ↗',
       btnLan: 'iPad / 局域网',
       btnMenuBar: '速览',
-      btnCmd: '⌘K',
+      btnCmd: commandShortcut,
       btnRefresh: '刷新',
       btnTheme: '主题',
       btnNewTask: '+ 新建任务',
@@ -240,7 +243,7 @@
       saveRoles: '保存角色配置',
       saved: '已保存',
       pwaHeading: '免权限安装为桌面 / 平板 Web App',
-      pwaLead: '无需安装原生软件，也无需申请 macOS 辅助功能或录屏权限。在 Mac Safari 点「添加到程序坞」、Chrome/Edge 点「安装应用」，或在 iPad Safari 点「添加到主屏幕」，即可作为独立窗口使用。',
+      pwaLead: '无需安装原生软件，也无需申请 macOS 辅助功能或录屏权限。Windows 先运行 scripts/start.cmd 并保持终端打开，再用 Chrome/Edge 访问 localhost；局域网访问需在 Windows 防火墙中仅允许 Python 通过专用网络。在 Mac Safari 点「添加到程序坞」、Chrome/Edge 点「安装应用」，或在 iPad Safari 点「添加到主屏幕」，即可作为独立窗口使用。',
       popoverReady: '监工台 · 一切就绪',
       popoverPending: '{n} 项等你拍板',
       popoverRunning: '{n} 项任务在跑',
@@ -249,6 +252,7 @@
       popoverPopout: '弹出独立小窗 ↗',
       lanModalTitle: 'iPad 与局域网监工',
       lanModalDesc: '在同一 Wi-Fi 下用 iPad 或副屏纯监工查看 3D 星盘、额度与派单进展——无需原生 App，也刻意去掉了单 Agent 直聊打扰。',
+      lanFirewall: 'Windows 防火墙中仅允许 Python 通过可信的专用网络，再用 Chrome 或 Edge 打开地址。',
       lanLocalOnly: '当前仅监听本机（127.0.0.1）。如需用 iPad 访问，请用 --lan 重启服务：',
       lanActiveNote: '局域网监工已开启，在 iPad 浏览器打开以下任意地址（建议「添加到主屏幕」）：',
       lanReadOnlyOn: '已开启局域网只读保护：iPad 等远端设备可自由监工，但无法改动任务或配置。',

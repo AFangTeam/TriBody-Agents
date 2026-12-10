@@ -72,6 +72,8 @@ def dispatch_to_executor(
         }
 
     binary = shutil.which(argv[0])
+    if not binary and Path(argv[0]).suffix.lower() == ".ps1" and Path(argv[0]).is_file():
+        binary = str(Path(argv[0]).resolve())
     if not binary:
         return {
             "ok": False,
@@ -80,6 +82,15 @@ def dispatch_to_executor(
             "binary": argv[0],
             "error": f"Executable '{argv[0]}' not found in PATH. Install it or update executors.{executor_name}.command in data/config.json.",
         }
+
+    run_argv = [binary, *argv[1:]]
+    if Path(binary).suffix.lower() == ".ps1":
+        powershell = shutil.which("pwsh") or shutil.which("powershell")
+        if not powershell:
+            return {"ok": False, "state": "binary_not_found", "binary": "pwsh/powershell",
+                    "error": "PowerShell is required to run .ps1 executor scripts."}
+        run_argv = [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", *run_argv]
+    # Windows CreateProcess supports .cmd/.bat launchers without shell=True.
 
     run_id = f"RUN-{uuid.uuid4().hex[:8].upper()}"
     runs_dir = store.data_dir / "runs"
@@ -113,17 +124,17 @@ def dispatch_to_executor(
     # Clean environment: do not inject or copy custom tokens; only ensure UTF-8
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
-    run_argv = [binary, *argv[1:]]
-
     if not wait:
-        proc = subprocess.Popen(
-            run_argv,
-            cwd=str(workspace),
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=log_path.open("w", encoding="utf-8"),
-            stderr=subprocess.STDOUT,
-        )
+        with log_path.open("w", encoding="utf-8") as log_file:
+            proc = subprocess.Popen(
+                run_argv,
+                cwd=str(workspace),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
         return {
             "ok": True,
             "run_id": run_id,

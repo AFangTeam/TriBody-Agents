@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .collectors import InboxCollector, collect_local_sessions_metadata
-from .config import load_config, repo_root, resolve_data_dir, save_config
+from .config import _configure_console_utf8, load_config, repo_root, resolve_data_dir, save_config
 from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
 from .routing import evaluate_routing, reserve_advisor_gate
@@ -26,7 +26,7 @@ def discover_lan_ips() -> list[str]:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("192.0.2.1", 80))
             ip = s.getsockname()[0]
-            if ip and not ip.startswith("127."):
+            if ip and not ip.startswith(("127.", "169.254.")):
                 ips.append(ip)
     except OSError:
         pass
@@ -34,7 +34,7 @@ def discover_lan_ips() -> list[str]:
         host = socket.gethostname()
         for info in socket.getaddrinfo(host, None, socket.AF_INET):
             ip = info[4][0]
-            if ip and not ip.startswith("127.") and ip not in ips:
+            if ip and not ip.startswith(("127.", "169.254.")) and ip not in ips:
                 ips.append(ip)
     except OSError:
         pass
@@ -219,7 +219,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 return
 
             candidate = (app.web_dir / path.lstrip("/")).resolve()
-            if str(candidate).startswith(str(app.web_dir.resolve())) and candidate.is_file():
+            if candidate.is_relative_to(app.web_dir.resolve()) and candidate.is_file():
                 self._send_file(candidate)
                 return
 
@@ -359,6 +359,7 @@ def run_server(
     demo_mode: bool = False,
     read_only_lan: bool = False,
 ) -> None:
+    _configure_console_utf8()
     resolved = resolve_data_dir(data_dir)
     app = TriBodyApp(
         resolved,

@@ -82,6 +82,32 @@ def main() -> int:
                     page.wait_for_timeout(150)
                     assert not page.locator("#menuBarPopover").is_visible()
 
+                    for shortcut in ("Control+k", "Meta+k"):
+                        page.keyboard.press(shortcut)
+                        assert page.locator("#cmdDialog").is_visible(), shortcut
+                        assert page.locator("#cmdQuery").evaluate("(el) => el === document.activeElement")
+                        page.keyboard.press(shortcut)
+                        assert not page.locator("#cmdDialog").is_visible(), shortcut
+                    expected_shortcut = page.evaluate("() => /Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform || navigator.platform) ? '⌘K' : 'Ctrl+K'")
+                    assert page.locator("#cmdBtn").inner_text() == expected_shortcut
+                    checks["command_palette_shortcuts"] = True
+
+                    # Exercise both label branches even on a single OS runner.
+                    for platform, label in (("Win32", "Ctrl+K"), ("MacIntel", "⌘K")):
+                        platform_ctx = browser.new_context()
+                        platform_ctx.add_init_script(
+                            "Object.defineProperty(navigator, 'platform', {value: " + json.dumps(platform) + "});"
+                            "Object.defineProperty(navigator, 'userAgentData', {value: undefined});"
+                        )
+                        platform_page = platform_ctx.new_page()
+                        platform_page.goto(base, wait_until="networkidle")
+                        assert platform_page.locator("#cmdBtn").inner_text() == label
+                        platform_page.click('[data-set-lang="en"]')
+                        assert platform_page.locator("#cmdBtn").inner_text() == label
+                        assert platform_page.locator('#helpDialog [data-i18n="btnCmd"]').inner_text() == label
+                        platform_ctx.close()
+                    checks["windows_and_mac_shortcut_labels"] = True
+
                     page.click("#lanBtn")
                     page.wait_for_timeout(200)
                     assert page.locator("#lanDialog").is_visible()

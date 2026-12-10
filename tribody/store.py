@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .config import ROLE_IDS, ensure_initialized, load_config
+from .config import ROLE_IDS, _atomic_write_json, ensure_initialized, load_config
 
 _LOCK = threading.RLock()
 
@@ -25,13 +25,6 @@ STAGE_DEFAULT_PROGRESS = {
 
 def utc_now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-
-
-def _atomic_write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
 
 
 def _read_json(path: Path, default: Any) -> Any:

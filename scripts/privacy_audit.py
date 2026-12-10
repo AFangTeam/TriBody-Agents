@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("personal_macos_home_path", re.compile(r"/Users/[a-zA-Z0-9._-]+/")),
     ("personal_linux_home_path", re.compile(r"/home/[a-zA-Z0-9._-]+/")),
+    ("personal_windows_home_path", re.compile(r"\bC:[\\/]+Users[\\/]+(?!(?:<user>|YourName|runneradmin|Default|Public)[\\/])[^\\/\r\n\"<>]+[\\/]", re.I)),
     ("private_email", re.compile(r"[a-zA-Z0-9._%+-]+@gmail\.com", re.I)),
     ("github_pat", re.compile(r"\b(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
     ("openai_or_anthropic_key", re.compile(r"\b(sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9-]{20,})\b")),
@@ -21,7 +22,7 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "data", ".pytest_cache"}
 SKIP_FILES = {"privacy_audit.py"}
-TEXT_SUFFIXES = {".py", ".js", ".css", ".html", ".md", ".json", ".sh", ".ps1", ".svg", ".txt", ".yml", ".yaml", ""}
+TEXT_SUFFIXES = {".py", ".js", ".css", ".html", ".md", ".json", ".sh", ".ps1", ".cmd", ".bat", ".svg", ".txt", ".yml", ".yaml", ""}
 
 
 def main() -> int:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import ntpath
+import re
 import shlex
 import subprocess
 import sys
@@ -19,6 +21,8 @@ EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".log", ".tmp", ".env"}
 DEFAULT_ALLOWED_PREFIXES: tuple[str, ...] = (
     "python -m unittest",
     "python3 -m unittest",
+    "py -3 -m unittest",
+    "py -3 scripts/verify",
     "pytest",
     "python scripts/verify",
     "python3 scripts/verify",
@@ -85,8 +89,14 @@ def create_receipt(
 
 def _build_argv(cmd: str) -> list[str]:
     argv = shlex.split(cmd, posix=(os.name != "nt"))
-    if argv and argv[0] in ("python", "python3"):
-        argv[0] = sys.executable
+    if os.name == "nt":
+        argv = [part[1:-1] if len(part) >= 2 and part[0] == part[-1] and part[0] in "\"'" else part for part in argv]
+    if argv:
+        name = ntpath.basename(argv[0]).lower()
+        if name in ("py", "py.exe") and argv[1:2] == ["-3"]:
+            argv[:2] = [sys.executable]
+        elif re.fullmatch(r"python(?:[0-9]+(?:\.[0-9]+)*)?(?:\.exe)?", name):
+            argv[0] = sys.executable
     return argv
 
 
