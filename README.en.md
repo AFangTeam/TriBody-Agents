@@ -104,18 +104,25 @@ bash scripts/start.sh --demo
 bash scripts/start.sh --lan --read-only-lan
 ```
 
-### Windows (PowerShell)
+### Windows (One-Click `.cmd` or PowerShell)
+
+After cloning or extracting the ZIP, you can **double-click** `scripts\setup.cmd` to initialize and `scripts\start-demo.cmd` to launch Demo Mode in your browser (`scripts\start.cmd` starts Live Mode and auto-opens the browser), or run from PowerShell:
 
 ```powershell
 git clone https://github.com/AFangTeam/TriBody-Agents.git
 cd TriBody-Agents
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo -Open
+
+# Read-only LAN / iPad supervision (allow Python on Private networks only in Windows Defender Firewall)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Lan -ReadOnlyLan -Open
 ```
+
+> **Windows Notes**: `setup.ps1` and `start.ps1` automatically skip Microsoft Store `WindowsApps` stub shims. In **Edge / Chrome**, click **Install App** in the address bar for a standalone window (non-Apple platforms automatically show `Ctrl+K` for the command palette).
 
 ### Or Download the Latest Release ZIP
 
-You can also grab `TriBody-Agents.zip` directly from [Latest Release](https://github.com/AFangTeam/TriBody-Agents/releases/latest) without git:
+You can also grab `TriBody-Agents.zip` directly from [Latest Release](https://github.com/AFangTeam/TriBody-Agents/releases/latest) without git (on Windows, extract and double-click `scripts\setup.cmd` then `scripts\start-demo.cmd`):
 
 ```bash
 curl -fL -o TriBody-Agents.zip https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip
@@ -170,7 +177,8 @@ See [docs/TELEMETRY_API.md](docs/TELEMETRY_API.md) for the complete REST API, ze
 | Full-page Cockpit, 3D Orbit + Session Satellites, Menu-Bar Dropdown & PWA | Built & browser-verified | Verified in headless Chrome (desktop + narrow viewport, 8 checks, zero console/page errors). |
 | iPad / LAN read-only supervision (`--lan --read-only-lan`) | Built & tested | Localhost writes allowed, non-loopback writes blocked (`HTTP 403`) when `--read-only-lan` is enabled. |
 | Privacy & personal-rule isolation | Audited | Automated check via `scripts/privacy_audit.py`; runtime `data/` is gitignored. |
-| Windows VM execution | Pending cloud VM activation | PowerShell array safety & UTF-8 fixes tested statically; enable `.github/workflows/desktop.yml` on GitHub to run Windows Server 2022/2025 VMs. |
+| Windows Cloud VM execution (Server 2022 / 2025) | Verified on 4-OS CI | [.github/workflows/desktop.yml](.github/workflows/desktop.yml) passes on `windows-2022` (Python 3.11) and `windows-2025` (Python 3.13), exercising `setup.ps1`/`setup.cmd`, 28 unit tests (including mock `codex.cmd` executor & SHA-256 verification), Chinese CLI without `PYTHONUTF8`, clean ZIP install, and Playwright Chromium rendering (alongside `macos-latest` and `ubuntu-latest`). |
+| Physical Windows 10/11 & live `codex` CLI integration | Pending physical device verification | All automated flows are verified on Windows Server VMs; real-world `codex` CLI execution, Windows Defender LAN prompts, and Edge PWA installation remain to be confirmed on a physical Windows PC. |
 | Per-agent direct-chat steering & native OS menu-bar binaries | Intentionally excluded | Kept strictly supervision-first and zero-permission across macOS, Windows, Linux, and iPadOS. |
 
 ---

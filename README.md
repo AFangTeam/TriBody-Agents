@@ -102,18 +102,25 @@ bash scripts/start.sh --demo
 bash scripts/start.sh --lan --read-only-lan
 ```
 
-### Windows（PowerShell）
+### Windows（推荐双击 `.cmd` 或 PowerShell）
+
+解压或克隆仓库后，可直接**双击** `scripts\setup.cmd` 初始化、`scripts\start-demo.cmd` 一键打开演示版（或 `scripts\start.cmd` 启动实盘并自动打开浏览器）；也可在 PowerShell 中运行：
 
 ```powershell
 git clone https://github.com/AFangTeam/TriBody-Agents.git
 cd TriBody-Agents
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Demo -Open
+
+# 局域网 / iPad 只读监工（请在 Windows Defender 防火墙中仅允许 Python 通过专用网络）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1 -Lan -ReadOnlyLan -Open
 ```
+
+> **Windows 使用提示**：`setup.ps1` / `start.ps1` 会自动跳过微软商店 `WindowsApps` 空壳桩；访问本机地址后可在 **Edge / Chrome** 地址栏右侧点击「安装应用」作为独立窗口使用（非 Mac 设备命令面板快捷键为 `Ctrl+K`）。
 
 ### 或直接下载最新 Release 压缩包
 
-不用 git 也可以在 [Latest Release](https://github.com/AFangTeam/TriBody-Agents/releases/latest) 直接下载 `TriBody-Agents.zip`：
+不用 git 也可以在 [Latest Release](https://github.com/AFangTeam/TriBody-Agents/releases/latest) 直接下载 `TriBody-Agents.zip`（Windows 解压后直接双击 `scripts\setup.cmd` 与 `scripts\start-demo.cmd` 即可）：
 
 ```bash
 curl -fL -o TriBody-Agents.zip https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip
@@ -172,7 +179,8 @@ python3 -m tribody status --priority critical --json
 | 大页面监工台、3D 星盘与卫星、仿菜单栏下拉与 PWA | 已实现并通过真实浏览器验证 | 无头 Chrome 桌面 + 窄屏 8 项验收零报错，纯原生 HTML/CSS/Canvas/SVG，零 CDN 依赖。 |
 | iPad / 局域网只读监工（`--lan --read-only-lan`） | 已实现并通过测试 | 开启只读后远端可自由监工，写操作统一返回 `HTTP 403`。 |
 | 隐私与个人规则隔离 | 已通过自动审计 | 内置 `scripts/privacy_audit.py` 自动扫描；本地 `data/` 默认忽略不提交。 |
-| Windows 实机 / 云端 VM 回归 | 待触发云端 VM | PowerShell 数组安全与跨平台逻辑已完成静态修复与回归单测，尚未在真实 Windows 虚拟机实跑；在 GitHub 启用 `.github/workflows/desktop.yml` 即可自动跑 Windows Server 2022/2025 实测。 |
+| Windows 云端 VM 实测（Server 2022 / 2025） | 已通过 4 平台 CI 实测 | 已启用 [.github/workflows/desktop.yml](.github/workflows/desktop.yml)，在 `windows-2022`（Python 3.11）与 `windows-2025`（Python 3.13）实跑通过 `setup.ps1`/`setup.cmd`、28 项单测（含模拟 `codex.cmd` 执行器与 SHA-256 验真）、无 `PYTHONUTF8` 中文 CLI、ZIP 干净安装及 Playwright Chromium 渲染（同矩阵亦覆盖 `macos-latest` 与 `ubuntu-latest`）。 |
+| 物理 Windows 10/11 桌面真机与真实 `codex` CLI 联调 | 待用户真机验收 | 云端 Server VM 已跑通全部自动化链路；本机真实 `codex` CLI 交互与 Windows 10/11 防火墙/Edge 安装体验仍需在物理机实测确认。 |
 | 单 Agent 直聊面板与原生桌面菜单栏程序 | 刻意不包含 | 专注零权限网页 App 与纯监工体验，不向 Mac/Windows 申请额外系统权限。 |
 
 ---
