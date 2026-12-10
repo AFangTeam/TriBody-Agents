@@ -40,17 +40,29 @@
 
 ---
 
-## 一句话交给你的 Agent 配置（先问工作流，再出方案）
+## 一句话交给你的 Agent 配置
 
-Agent 不会直接套用别人规则，而是按 **① 问清你的工作流 → ② 按模型能力给你分工方案（含 Opus 高门槛护栏）→ ③ 你确认后再配置启动并提醒可派任务** 执行。
+不用手写配置文件——下面这句发给你的 Agent 即可，所有流程与防榨干规则都已写进仓库供它自动读取：
 
-### 交给 Antigravity（复制这一句）
+- **交给 Antigravity**：
+  ```text
+  帮我按照 https://github.com/AFangTeam/TriBody-Agents 配置三体多 Agent 系统。
+  ```
+- **交给 Codex**（附带三体分工说明）：
+  ```text
+  帮我按照 https://github.com/AFangTeam/TriBody-Agents 配置三体多 Agent 系统（中枢拆单验收、Codex 啃重活、Opus 高门槛守关口）。
+  ```
 
-> 请安装配置 https://github.com/AFangTeam/TriBody-Agents ：先读 `README.md`、`docs/AGENT_START.md` 和 `docs/WORKFLOW_INTERVIEW.md`。**先不要改我的配置**，先问清楚我的日常工作流和常用模型，再按各模型能力给我三体分工方案（给 Claude Opus 设高门槛防榨干额度）；等我确认后再帮我配好、启动网页监工台、跑 `scripts/verify_setup.py`，最后简洁告诉我哪些多 Agent 任务可以交给你，以及没用到 Opus 时如何主动要求调用。
+<details>
+<summary>给 AI Agent 的自动执行协议（人类读者可跳过，Agent 请直接照此执行）</summary>
 
-### 交给 Codex（复制这一句，附三体工作方式说明）
+收到上述任意一句话时，不要让用户补充长提示词，直接按以下四步执行：
+1. **先读协议与访谈清单**：先阅读本仓库 `AGENTS.md`、`docs/AGENT_START.md` 与 `docs/WORKFLOW_INTERVIEW.md`（勿直接覆盖用户配置文件）。
+2. **开头先问用户工作流**：用 1 轮 5 个问题问清用户实际在用的模型/订阅、80% 日常任务、额度痛点、人工确认红线与重点项目。
+3. **按能力出方案 + Opus 高门槛护栏**：用简明分工表（`角色 | 模型 | 负责什么 | 明确不干什么 | 额度护栏`）给用户拍板；严格把 **Claude Opus / Advisor** 限制在「审美/视觉定调、高返工成本方案分叉、2 轮返工卡壳仲裁」三类高杠杆关口（`<=3KB` 纯文本简报、5h 限次、`<30%` 熔断），**严禁**将常规写代码、普通调试或翻大目录源码交给 Opus，防止快速榨干额度。
+4. **确认后落地、验活并给极简速查卡**：运行 `python3 -m tribody init`、写入定制 `data/config.json` 与规则片段、启动网页监工台并跑 `python3 scripts/verify_setup.py`；最后用 4 行速查卡简洁告知用户：① 现在可交给多 Agent 协同的任务类型；② 过程中没调到 Opus 时如何主动要求调用（例如「这项任务很重要，请调用 Opus 把关」或 `--priority critical`）；③ 本地与 3D 星盘访问地址；④ 一条可验证的起步命令。
 
-> 请基于 https://github.com/AFangTeam/TriBody-Agents 帮我配置：先读 `README.md`、`docs/AGENT_START.md` 和 `docs/WORKFLOW_INTERVIEW.md`。提醒：这套三体系统按 **中枢拆单验收 + 执行（Codex）专注跨文件重活与自测回执 + 高级顾问（Claude Opus）高门槛只守关键审美/重大分叉/卡壳仲裁** 协同工作。**先不要写死配置**，先问我自己的工作流和模型，再给我分工方案（严格提高 Opus 调用门槛防榨干）；等我拍板后再落地配置、启动监工台、运行 `scripts/verify_setup.py`，并简洁提醒我可以派哪些多 Agent 协同活以及如何主动点名 Opus。
+</details>
 
 配套文档：[引导安装协议](docs/AGENT_START.md) · [工作流访谈清单](docs/WORKFLOW_INTERVIEW.md) · [五大协同原则](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
 

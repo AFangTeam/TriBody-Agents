@@ -42,17 +42,29 @@ By AFang EricFang. Video language: Chinese.
 
 ---
 
-## One-Line Setup Prompts (Interview-First, Zero Assumptions)
+## One-Line Setup Prompts
 
-Your Agent will **ask about your workflow first → propose a tailored model-role split with high-bar Opus protection → configure & launch only after you confirm**.
+No manual config needed—just copy one sentence to your Agent; every guardrail and setup step lives inside the repo for the Agent to read automatically:
 
-### For Antigravity (Copy & Paste)
+- **For Antigravity**:
+  ```text
+  Set up TriBody Agents on this machine from https://github.com/AFangTeam/TriBody-Agents.
+  ```
+- **For Codex** (with how TriBody works):
+  ```text
+  Set up TriBody Agents from https://github.com/AFangTeam/TriBody-Agents (Hub splits & verifies, Codex does heavy lifting, Opus guards high-bar gates).
+  ```
 
-> Set up https://github.com/AFangTeam/TriBody-Agents on this machine: read `README.en.md`, `docs/AGENT_START.md`, and `docs/WORKFLOW_INTERVIEW.md` first. **Do NOT touch my config yet**—ask about my daily workflow and available models first, then propose a capability-based Three-Body role split with strict high-bar guardrails so Claude Opus isn't drained on routine tasks. Only after I confirm, initialize the setup, launch the Cockpit, run `scripts/verify_setup.py`, and give me a concise reminder of what multi-agent tasks I can hand off and how to explicitly invoke Opus anytime.
+<details>
+<summary>Auto-Execution Protocol for AI Agents (Skip if human; Agents follow strictly)</summary>
 
-### For Codex (Copy & Paste — Includes How TriBody Works)
+When a user sends either one-liner above, never ask them to paste a longer prompt—execute these 4 steps automatically:
+1. **Read repo rules first**: Read `AGENTS.md`, `docs/AGENT_START.md`, and `docs/WORKFLOW_INTERVIEW.md` before modifying any user config.
+2. **Interview workflow first**: In one concise turn, ask the 5 questions in `docs/WORKFLOW_INTERVIEW.md` (available models/quotas, 80% daily work, biggest pain points, hard approval red lines, and critical projects).
+3. **Propose capability split + high-bar Opus guardrail**: Present a compact role table (`Role | Model | Owns | Explicitly Forbidden | Quota Guardrail`) for confirmation. Keep **Claude Opus / Advisor** strictly behind a high bar (`visual_or_tone`, `major_plan_fork`, `rework_arbitration`, `<=3KB` plain-text briefs, rolling 5h cap, `<30%` breaker)—**never** assign routine coding, normal debugging, or raw source browsing to Opus.
+4. **Apply, verify & close with a 4-line cheat sheet**: Run `python3 -m tribody init`, write the confirmed `data/config.json` and rule snippet, launch the Cockpit, run `python3 scripts/verify_setup.py`, and concisely remind the user: (1) which multi-agent tasks to hand off now, (2) how to proactively request Opus anytime (*"Consult Opus on this task"* or `--priority critical`), (3) local URLs (`/`, `/orbit`, `/widget`), and (4) one starter command.
 
-> Set up https://github.com/AFangTeam/TriBody-Agents for me: read `README.en.md`, `docs/AGENT_START.md`, and `docs/WORKFLOW_INTERVIEW.md` first. Remember how this Three-Body system works: **Hub splits goals and verifies receipts, Executor (Codex) owns multi-file heavy lifting & test loops, and Advisor (Claude Opus) stays behind a high bar for visual/tone framing, major plan forks, and rework arbitration**. **Do NOT hardcode config yet**—ask about my workflow and models first, propose a tailored split protecting Opus quota, and after I approve, apply the config, start the Cockpit, run `scripts/verify_setup.py`, and concisely remind me what multi-agent jobs to send and how to request Opus manually.
+</details>
 
 Guides: [Onboarding Protocol](docs/AGENT_START.md) · [Workflow Interview](docs/WORKFLOW_INTERVIEW.md) · [Five Principles](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
 
