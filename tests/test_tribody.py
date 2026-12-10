@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -464,6 +465,37 @@ if (-not $failed) { throw "Empty stubs must fail" }
         ):
             socket_mock.return_value.__enter__.return_value.getsockname.return_value = ('169.254.1.2', 0)
             self.assertEqual(discover_lan_ips(), ['192.168.1.2'])
+
+    def test_lan_hostname_timeout_returns_udp_snapshot(self) -> None:
+        from tribody.server import discover_lan_ips
+        release = threading.Event()
+        started = threading.Event()
+        workers = []
+
+        def slow_getaddrinfo(*args):
+            workers.append(threading.current_thread())
+            started.set()
+            release.wait(timeout=2)
+            return [(None, None, None, None, ('192.168.1.3', 0))]
+
+        with patch('tribody.server.socket.socket') as socket_mock, patch(
+            'tribody.server.socket.gethostname', return_value='offline.local'
+        ), patch('tribody.server.socket.getaddrinfo', side_effect=slow_getaddrinfo):
+            socket_mock.return_value.__enter__.return_value.getsockname.return_value = ('192.168.1.2', 0)
+            try:
+                before = time.monotonic()
+                ips = discover_lan_ips()
+                elapsed = time.monotonic() - before
+                self.assertTrue(started.is_set())
+                self.assertGreaterEqual(elapsed, 0.5)
+                self.assertLess(elapsed, 1.0)
+                self.assertEqual(ips, ['192.168.1.2'])
+                self.assertTrue(workers[0].daemon)
+            finally:
+                release.set()
+                for worker in workers:
+                    worker.join(timeout=1)
+            self.assertEqual(ips, ['192.168.1.2'])
 
     def test_static_path_cannot_escape_to_sibling_with_shared_prefix(self) -> None:
         app = TriBodyApp(self.data_dir)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import socket
+import threading
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,14 +31,25 @@ def discover_lan_ips() -> list[str]:
                 ips.append(ip)
     except OSError:
         pass
-    try:
-        host = socket.gethostname()
-        for info in socket.getaddrinfo(host, None, socket.AF_INET):
-            ip = info[4][0]
-            if ip and not ip.startswith(("127.", "169.254.")) and ip not in ips:
-                ips.append(ip)
-    except OSError:
-        pass
+    resolved_ips: list[str] = []
+
+    def resolve_hostname() -> None:
+        try:
+            host = socket.gethostname()
+            for info in socket.getaddrinfo(host, None, socket.AF_INET):
+                ip = info[4][0]
+                if ip and not ip.startswith(("127.", "169.254.")) and ip not in resolved_ips:
+                    resolved_ips.append(ip)
+        except OSError:
+            pass
+
+    # Hostname/mDNS resolution can hang offline; never hold up the HTTP response.
+    resolver = threading.Thread(target=resolve_hostname, daemon=True)
+    resolver.start()
+    resolver.join(timeout=0.5)
+    if not resolver.is_alive():
+        ips.extend(ip for ip in resolved_ips if ip not in ips)
+    # A late resolver only touches its private list, not the returned snapshot.
     return ips
 
 
