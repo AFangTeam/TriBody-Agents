@@ -2,18 +2,17 @@
 
 TriBody is a three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.
 
-## Core Onboarding Rule: Interview First, Configure Second
+## Core Onboarding Rule: 4-Step Protocol
 
-When a user asks you to install or set up TriBody on their machine, **do not write their personal rules or overwrite their `data/config.json` immediately**.
+When a user asks you to install or set up TriBody on their machine, **never write personal rules or overwrite `data/config.json` before interviewing them**. Follow [docs/AGENT_START.md](docs/AGENT_START.md) and [docs/WORKFLOW_INTERVIEW.md](docs/WORKFLOW_INTERVIEW.md):
 
-Follow [docs/AGENT_START.md](docs/AGENT_START.md) and [docs/WORKFLOW_INTERVIEW.md](docs/WORKFLOW_INTERVIEW.md):
-
-1. **Interview the user about their own workflow first** (their available models/subscriptions, daily task types, quota/context pain points, and approval boundaries).
-2. **Analyze their workflow against the five TriBody principles** in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and present a clear, tailored recommendation (including a 2-role fallback if they only use two models).
-3. **Configure and launch only after they confirm**: generate their local `data/config.json` and rule snippet, start the local Cockpit + 3D Orbit server, and run `python3 scripts/verify_setup.py`.
+1. **Interview First**: Ask about the user's own workflow, available models/tools, quota limits, approval boundaries, and high-stakes projects in one concise turn.
+2. **Propose a Capability-Based Split (High-Bar Advisor/Opus Guardrail)**: Present a concise role-allocation table (`Hub` / `Executor` / `Advisor`) showing what each model owns, what it must NOT do, and strict **high-bar gates** for the scarce Advisor (e.g., Claude Opus)—only `visual_or_tone`, `major_plan_fork`, and `rework_arbitration` via `<=3KB` text briefs, never routine coding or raw repo reading. Wait for user confirmation.
+3. **Configure, Launch & Verify**: Generate `data/config.json` and tailored rules, launch the Cockpit + 3D Orbit Web App, and run `python3 scripts/verify_setup.py`.
+4. **Concise Handoff Cheat Sheet (Mandatory Closing)**: End with a crisp 4-line summary telling the user: (a) what multi-agent tasks they can hand off now, (b) how to explicitly request Opus anytime when a task needs it (`--priority critical` or saying so in plain text), and (c) the verified local URLs.
 
 ## Repository Boundaries
 
 - Runtime state lives in `data/` (or `$TRIBODY_HOME`) and is gitignored. Never commit personal logs, credentials, or local workspace paths.
 - Keep synthetic demo data (`--demo`) clearly separated from live telemetry. Never present demo numbers as live measurements.
-- Use `python3 -m unittest discover -s tests` and `python3 scripts/privacy_audit.py` before pushing changes.
+- Run `python3 -m unittest discover -s tests`, `python3 scripts/verify_setup.py`, and `python3 scripts/privacy_audit.py` before pushing changes.

@@ -1,38 +1,35 @@
 # Workflow Discovery Interview (`WORKFLOW_INTERVIEW.md`)
 
-Use these five questions **before** configuring TriBody for a new user. The goal is to adapt the Three-Body principles to the user's real stack rather than forcing someone else's habits onto them.
+Ask these **5 concise questions** in one turn **before** configuring TriBody. Adapt the Three-Body split to the user's actual tools instead of forcing someone else's habits onto them.
 
-## The 6 Interview Questions
+## The 5 Questions (One Turn)
 
-1. **Your AI Stack & Quotas**
-   - Which AI models, coding CLIs, or IDEs do you currently use (e.g., Gemini, Codex, Claude Code, Cursor, local models, API keys)?
-   - Which one has the tightest rate limit or highest cost per session?
-
-2. **Your Daily Workload**
-   - What tasks take most of your time? (e.g., multi-file coding & debugging, data analysis/scripts, writing/content, UI/visual design, DevOps, mixed)
-
-3. **Your Biggest Friction Today**
-   - What annoys you most in your current workflow? (e.g., burning top-tier model quota on trivial tasks, long sessions getting dumb from context bloat, rework loops, or losing track of parallel agent sessions)
-
-4. **Your Hard Approval Boundaries**
-   - Which actions in your work must *always* stop and ask you before executing? (e.g., `git push`, production deploy, file deletion, publishing posts, spending money, sending messages)
-
-5. **How You Want to Use the Cockpit & 3D Orbit**
-   - Do you want to explore with **Demo Mode** first, hang the **3D Orbital HUD** (`/orbit`) on a secondary screen, or enable the opt-in metadata-only local session collector?
-   - Which UI language do you prefer by default (`zh` or `en`)?
-
-6. **Critical Projects Where You Must Consult Your Advisor (Don't Over-Save!)**
-   - Which high-stakes projects or topics should **always** consult your flagship Advisor model (`routing.must_consult_projects` or `--priority critical`) before building—so the budget-saving rules never over-optimize away quality on work you care deeply about?
+1. **Your Models & Tightest Quota**: Which 2–3 models, CLIs, or IDEs do you subscribe to (e.g., Gemini/Antigravity, Codex, Claude Code/Opus, Cursor, local models), and which one runs out of quota fastest?
+2. **Your 80% Daily Work**: What tasks take most of your week? (e.g., multi-file coding & debugging, data/scripts, writing/content, UI/visual design, automation, mixed)
+3. **Biggest Friction Today**: What breaks most often—burning flagship quota on routine chores, long sessions losing focus, rework loops, or losing track of parallel sessions?
+4. **Hard Approval Red Lines**: Which actions must *always* stop and ask you first? (e.g., `git push`, deleting files, publishing, spending money, external messages)
+5. **High-Stakes Projects & Cockpit Mode**:
+   - Which important projects should **always** allow calling your Advisor (`routing.must_consult_projects` / `--priority critical`) so budget guardrails never over-save?
+   - Start with **Demo Mode**, hang `/orbit` on a secondary screen/iPad, or enable the opt-in metadata-only session collector? Default UI language (`zh` or `en`)?
 
 ---
 
-## Mapping Rubric (For the Agent's Analysis)
+## Model-Capability Split & High-Bar Advisor (Opus) Decision Table
 
-| User Situation | Recommended TriBody Adaptation |
+Use this rubric to present a clear division-of-labor plan to the user:
+
+| Work Type | Route To | Why & Guardrail |
+|---|---|---|
+| Daily Q&A, plain-language framing, copywriting, tiny edits (`<=1` file, `<=30` lines), receipt checks | **Hub** (fast, high-context model) | Fast turnaround; shifts to thin-hub below `30%` quota. |
+| Compressing large logs / directories / long traces | **Track 1 Script** (zero LLM) | Deterministic local script summarizes to `<=2KB` before any model reads it. |
+| Multi-file coding, write-run-fix debug loops, data processing, builds, automated tests | **Executor** (workhorse coding CLI like Codex) | High stamina for heavy lifting; isolated threads + SHA-256 receipt verification. |
+| **High-bar only**: (1) new UI/visual/tone direction, (2) high-rework architectural forks, (3) tie-breaker after 2 failed reworks, or (4) user explicitly asks (`--priority critical`) | **Advisor** (scarce flagship like **Claude Opus**) | **High bar protects quota**: send a `<=3KB` plain-text brief with `>=2` options (`templates/ADVISOR_GATE_BRIEF.md`). **Never** send Opus to write routine code, browse raw repos, or debug everyday errors. |
+
+## Stack Mapping Rubric
+
+| User Situation | Recommended Adaptation |
 |---|---|
-| Has 3 tiers (fast/abundant + strong coding CLI + scarce top reasoning/taste model) | Classic Three-Body: **Hub** (coordinate & verify) + **Executor** (heavy build/test) + **Advisor** (3-gate consult only). |
-| Has only 2 models (e.g., fast model + strong coding model) | Assign fast model as **Hub**, strong model as **Executor**, and use **Advisor** slot for explicit plan/review checkpoints on the stronger model with strict brief compression. |
-| Uses 1 platform with multiple model tiers (e.g., Flash / Sonnet / Opus) | Map lightweight tier to **Hub**, workhorse coding tier to **Executor**, and flagship tier to **Advisor**. |
-| Mostly writing/research rather than multi-file code | Keep Track 0 wider for drafting; route web/log summarization to Track 1 scripts; reserve Advisor for structural/tone gates. |
-| Tight weekly quota on Executor | Lower `executor_recovery_threshold_pct` awareness and widen Track 0 when Executor drops below 20%. |
-| Tight 5h quota on Advisor | Keep `advisor_gates.normal_limit` at 2–3, enforce concise zero-tool briefs, and enable `advisor_breaker_threshold_pct` at 30%. |
+| 3 tiers (fast coordinator + strong coding CLI + scarce flagship) | Classic Three-Body: **Hub** + **Executor** + **Advisor** (strict 3-gate protection, 3/5h cap). |
+| Only 2 models (fast model + strong coding model) | Fast model = **Hub**; strong model = **Executor** + gated **Advisor** checkpoints with `<=3KB` compressed briefs. |
+| 1 platform with multiple tiers (e.g., Flash / Sonnet / Opus) | Lightweight = **Hub**; workhorse = **Executor**; flagship (**Opus**) = **Advisor** behind high bar + 30% breaker. |
+| Tight 5h quota on Advisor / Opus | Cap `advisor_gates.normal_limit` at 2–3, enforce zero-tool `<=3KB` briefs, keep `advisor_breaker_threshold_pct` at `30%`. |

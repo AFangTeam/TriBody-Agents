@@ -1,9 +1,12 @@
 # Scarce Advisor Gate Brief Template
 
-Before calling your scarce Advisor model, reserve a gate slot:
-`python3 -m tribody gate --event-id <unique-id> --gate <visual_or_tone|major_plan_fork|rework_arbitration>`
+## High-Bar Pre-Check (Pass All 3 Before Calling Opus / Advisor)
+1. **High-leverage gate only?** Must be `visual_or_tone` (new UI/creative framing), `major_plan_fork` (high-rework architectural fork), `rework_arbitration` (stuck after 2 rework rounds), or an explicit user `--priority critical` request—**never** routine coding, normal debugging, or raw repo reading.
+2. **Self-contained `<= 3 KB` plain-text brief?** Contains `>= 2` concrete candidate options—never ask the Advisor to browse directories or read large source files.
+3. **Slot reserved?** Reserve first:
+   `python3 -m tribody gate --event-id <unique-id> --gate <visual_or_tone|major_plan_fork|rework_arbitration>` (add `--override` only when user requested critical-project review).
 
-Keep this brief **concise, self-contained, and zero-tool** (do not hand raw directories for the Advisor to browse).
+---
 
 ## Gate Type
 `visual_or_tone` | `major_plan_fork` | `rework_arbitration`

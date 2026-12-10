@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <strong>A zero-permission three-body multi-agent orchestration Web App (PWA) and 3D orbital visualizer.</strong><br>
-  Watch your agents orbit, pulse, pass tasks along light streams, spin up session satellites, and burn quota—on your main screen, in a menu-bar-style dropdown, or on an iPad over LAN.
+  <strong>The two rankings are inverted: your sharpest models (Opus &gt; Gemini &gt; Codex) burn quota fastest, while your workhorse models (Codex &gt; Gemini &gt; Opus) are the opposite.</strong><br>
+  <strong>TriBody Agents</strong> pairs <strong>Hub coordination (Gemini / Antigravity) + heavy Executor delivery (Codex) + high-bar Advisor gates (Claude Opus)</strong> inside a zero-permission Web App (PWA) &amp; 3D Orbital HUD for Mac, Windows, and iPad.
 </p>
 
 > **Language note:** This repository defaults to Simplified Chinese (`README.md` and the initial Web App view). Click **EN** in the top bar (or open `/?lang=en`) to switch the entire Cockpit and 3D Orbit to English at any time.
@@ -24,6 +24,37 @@
 [Watch on YouTube](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [Watch on Bilibili · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [Watch on Xiaohongshu](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
 By AFang EricFang. Video language: Chinese.
+
+---
+
+## How TriBody Splits Work (High-Bar Opus Guardrails)
+
+| Role | Typical Model | What It Owns | Explicitly Off-Limits | Quota Guardrail |
+|---|---|---|---|---|
+| **Hub** | Gemini / Antigravity | Understands plain language, interviews workflow, dispatches crisp briefs, verifies receipts | Avoids sprawling multi-file grinds and raw log/image hoarding | Shifts to thin-hub below `30%` |
+| **Executor** | Codex | Multi-file coding, write-run-fix loops, data scripts, builds & automated tests | Needs clear single-axis briefs—no guessing | Pauses heavy work below `20%` |
+| **Advisor** | Claude Opus | **High-bar 3 gates only**: (1) visual/tone direction, (2) high-rework architectural forks, (3) tie-breaker after 2 failed reworks | **Never** routine coding, browsing huge source trees, or normal debugging—prevents draining Opus quota | `<=3KB` plain-text briefs only; 3 gates / 5h; trips breaker below `30%` |
+
+### 3-Line Daily Cheat Sheet
+1. **Quick daily questions**: Ask the model that fits best directly (copy/framing to Hub, small code lookup to Executor).
+2. **Complex multi-step work** (cross-file features, debug loops, data/build pipelines): route through **TriBody** (`brief → dispatch → execute → verify`).
+3. **Call Opus on demand**: If a run hasn't invoked Opus on work you care deeply about, simply say **"This task is critical—consult Opus during the run"** (or use `--priority critical`).
+
+---
+
+## One-Line Setup Prompts (Interview-First, Zero Assumptions)
+
+Your Agent will **ask about your workflow first → propose a tailored model-role split with high-bar Opus protection → configure & launch only after you confirm**.
+
+### For Antigravity (Copy & Paste)
+
+> Set up https://github.com/AFangTeam/TriBody-Agents on this machine: read `README.en.md`, `docs/AGENT_START.md`, and `docs/WORKFLOW_INTERVIEW.md` first. **Do NOT touch my config yet**—ask about my daily workflow and available models first, then propose a capability-based Three-Body role split with strict high-bar guardrails so Claude Opus isn't drained on routine tasks. Only after I confirm, initialize the setup, launch the Cockpit, run `scripts/verify_setup.py`, and give me a concise reminder of what multi-agent tasks I can hand off and how to explicitly invoke Opus anytime.
+
+### For Codex (Copy & Paste — Includes How TriBody Works)
+
+> Set up https://github.com/AFangTeam/TriBody-Agents for me: read `README.en.md`, `docs/AGENT_START.md`, and `docs/WORKFLOW_INTERVIEW.md` first. Remember how this Three-Body system works: **Hub splits goals and verifies receipts, Executor (Codex) owns multi-file heavy lifting & test loops, and Advisor (Claude Opus) stays behind a high bar for visual/tone framing, major plan forks, and rework arbitration**. **Do NOT hardcode config yet**—ask about my workflow and models first, propose a tailored split protecting Opus quota, and after I approve, apply the config, start the Cockpit, run `scripts/verify_setup.py`, and concisely remind me what multi-agent jobs to send and how to request Opus manually.
+
+Guides: [Onboarding Protocol](docs/AGENT_START.md) · [Workflow Interview](docs/WORKFLOW_INTERVIEW.md) · [Five Principles](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
 
 ---
 
@@ -48,7 +79,7 @@ Running multiple AI models side by side usually creates two headaches: burning s
 
 **TriBody Agents** organizes your AI stack into three clear roles—**Hub**, **Executor**, and **Advisor**—inside one lightweight, zero-dependency **Web App (PWA)**:
 
-- **Full-Page Three-Body Cockpit (`/`)**: SVG circular quota rings with live burn rate, ETA & reset countdown, dynamic 3-track routing banner, pending human decisions, active task charge bars with timeline drawer, dispatch & receipt feed, scarce-advisor 5h gate ledger, token usage charts, and `⌘K` command palette.
+- **Full-Page Three-Body Cockpit (`/`)**: SVG circular quota rings with live burn rate, ETA & reset countdown, dynamic 3-track routing banner, pending human decisions, active task charge bars with timeline drawer, dispatch & receipt feed, scarce-advisor 5h gate ledger, token usage charts, and `Ctrl+K / ⌘K` command palette.
 - **Interactive 3D Orbital Visualizer (`/orbit`)**: three optical-volume planets orbiting smoothly, pulsing activity rings, luminous Bezier light-stream handoffs (`Dispatch` / `Receipt` / `Consult`), and **3D orbiting Session Satellites** around each planet.
 - **Zero-Permission Menu-Bar Dropdown (`M`) & Pop-Out Widget (`/widget`)**: get the exact compact menu-bar overview inside your browser or installed Web App without granting any macOS or Windows system permissions.
 - **Supervision-First iPad / LAN Mode (`--lan --read-only-lan`)**: open the Cockpit or `/orbit` on an iPad on the same Wi-Fi to supervise progress—deliberately **without** per-agent direct-chat steering clutter.
@@ -59,21 +90,9 @@ Running multiple AI models side by side usually creates two headaches: burning s
 
 ---
 
-## Get Started With Your Agent (Interview-First)
+## Manual Quickstart & Details
 
-TriBody removes all author-specific personal rules and private paths. **Before your Agent configures anything**, it interviews you about *your own* workflow, analyzes it against the five universal TriBody principles, and tailors the setup to the tools you actually use.
-
-Give this repository URL and prompt to your coding agent (Antigravity, Claude Code, Codex, Cursor, or any agent with terminal access):
-
-> Install https://github.com/AFangTeam/TriBody-Agents on this machine. Read README.en.md, docs/AGENT_START.md, and docs/WORKFLOW_INTERVIEW.md first.
->
-> IMPORTANT: Do NOT write my configuration or agent rules yet. Start with Phase 1 (Workflow Discovery Interview): ask me about the AI models/tools I actually use, my daily work types, my quota or context pain points, and what actions require my approval. Then analyze my answers using the five TriBody orchestration principles, propose a tailored setup, and only after I confirm, generate my local config, launch the Cockpit + 3D Orbit Web App, and run scripts/verify_setup.py.
-
-Included onboarding guides:
-- [Agent onboarding protocol](docs/AGENT_START.md)
-- [Workflow discovery interview & mapping rubric](docs/WORKFLOW_INTERVIEW.md)
-- [Five universal TriBody principles](docs/ARCHITECTURE.md)
-- [Reusable Agent skill](.agents/skills/tribody-setup/SKILL.md)
+Use the **one-line setup prompts** above to have your agent interview your workflow and configure TriBody for you—or launch manually below.
 
 ---
 

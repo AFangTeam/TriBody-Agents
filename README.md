@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <strong>免系统权限的三体多 Agent 协同网页监工台（PWA）与 3D 星盘视觉系统。</strong><br>
-  在主屏大页面、网页版仿菜单栏下拉窗或 iPad 局域网副屏上，实时看三颗模型星球脉冲运转、拉出派单光流、环绕 Session 卫星与跳动剩余额度。
+  <strong>两种排序恰好相反：最顺手的模型（Opus &gt; Gemini &gt; Codex）往往最稀缺，最能放开用的模型（Codex &gt; Gemini &gt; Opus）恰恰相反。</strong><br>
+  <strong>TriBody Agents</strong> 把 <strong>中枢拆单验收（Gemini / Antigravity）+ 执行啃重活（Codex）+ 高级顾问高门槛守关口（Claude Opus）</strong> 收进一个免系统权限网页监工台（PWA）与 3D 星盘，Mac / Windows / iPad 实时看清星球脉冲、派单光流与 Session 卫星。
 </p>
 
 ---
@@ -22,6 +22,37 @@
 [在 YouTube 观看](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [在 B 站观看 · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [在小红书观看](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
 作者：阿方 EricFang。视频语言：中文。
+
+---
+
+## 三体如何分工（Opus 高门槛防榨干）
+
+| 角色 | 典型模型 | 负责什么 | 明确不干什么 | 额度护栏 |
+|---|---|---|---|---|
+| **中枢（Hub）** | Gemini / Antigravity | 听懂大白话、先问清需求、拆单派活、跑测试验真、向你汇报 | 少啃跨文件大工程，不囤积大日志/原图 | `<30%` 自动切精简中枢 |
+| **执行（Executor）** | Codex | 跨文件编码、写-跑-修调试、数据处理、脚本与单测交付 | 需先拿清晰单轴任务单，不靠猜 | `<20%` 暂缓大派单转恢复 |
+| **高级顾问（Advisor）** | Claude Opus | **高门槛三关口**：① 审美/视觉定调 ② 高返工成本方案分叉 ③ 2 轮返工卡壳仲裁 | **严禁**写普通代码、翻大目录源码、跑常规调试，防止额度迅速榨干 | 仅收 `≤3KB` 纯文本简报；5h 限 3 次；`<30%` 熔断 |
+
+### 日常怎么用（3 句提醒）
+1. **日常小问题**：按各家特长直接找单个模型（写文案找中枢、单点改码找执行）。
+2. **复杂多步骤活**（跨文件开发、写-跑-修调试、数据分析/脚本、多步自动化）：交给三体走「**口喷需求 → 拆单 → 执行 → 验收**」。
+3. **随时点名请 Opus**：如果你很在意的任务过程中没触发 Opus，直接对 Agent 说 **「这项任务很重要，过程中请调用 Opus 把关」**（或 `--priority critical`），别让系统替你省过头。
+
+---
+
+## 一句话交给你的 Agent 配置（先问工作流，再出方案）
+
+Agent 不会直接套用别人规则，而是按 **① 问清你的工作流 → ② 按模型能力给你分工方案（含 Opus 高门槛护栏）→ ③ 你确认后再配置启动并提醒可派任务** 执行。
+
+### 交给 Antigravity（复制这一句）
+
+> 请安装配置 https://github.com/AFangTeam/TriBody-Agents ：先读 `README.md`、`docs/AGENT_START.md` 和 `docs/WORKFLOW_INTERVIEW.md`。**先不要改我的配置**，先问清楚我的日常工作流和常用模型，再按各模型能力给我三体分工方案（给 Claude Opus 设高门槛防榨干额度）；等我确认后再帮我配好、启动网页监工台、跑 `scripts/verify_setup.py`，最后简洁告诉我哪些多 Agent 任务可以交给你，以及没用到 Opus 时如何主动要求调用。
+
+### 交给 Codex（复制这一句，附三体工作方式说明）
+
+> 请基于 https://github.com/AFangTeam/TriBody-Agents 帮我配置：先读 `README.md`、`docs/AGENT_START.md` 和 `docs/WORKFLOW_INTERVIEW.md`。提醒：这套三体系统按 **中枢拆单验收 + 执行（Codex）专注跨文件重活与自测回执 + 高级顾问（Claude Opus）高门槛只守关键审美/重大分叉/卡壳仲裁** 协同工作。**先不要写死配置**，先问我自己的工作流和模型，再给我分工方案（严格提高 Opus 调用门槛防榨干）；等我拍板后再落地配置、启动监工台、运行 `scripts/verify_setup.py`，并简洁提醒我可以派哪些多 Agent 协同活以及如何主动点名 Opus。
+
+配套文档：[引导安装协议](docs/AGENT_START.md) · [工作流访谈清单](docs/WORKFLOW_INTERVIEW.md) · [五大协同原则](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
 
 ---
 
@@ -46,7 +77,7 @@
 
 **TriBody Agents** 把多 Agent 协作拆成三个清晰角色——**中枢（Hub）**、**执行（Executor）**、**稀缺顾问（Advisor）**——并全部收进一个零第三方依赖、免系统权限的 **网页 App（PWA）**：
 
-- **大页面三体监工台（`/`）**：SVG 圆形额度环（余量 / 燃烧速度 / 预计续航 / 重置倒计时）、动态三轨路由建议条、等你拍板队列、带阶段电量条与时间线详情的活跃任务看板、派单与回执光流日志、稀缺顾问 5h 三关口账本、Token 用量图与 `⌘K` 命令面板。
+- **大页面三体监工台（`/`）**：SVG 圆形额度环（余量 / 燃烧速度 / 预计续航 / 重置倒计时）、动态三轨路由建议条、等你拍板队列、带阶段电量条与时间线详情的活跃任务看板、派单与回执光流日志、稀缺顾问 5h 三关口账本、Token 用量图与 `Ctrl+K / ⌘K` 命令面板。
 - **交互式 3D 协同星盘（`/orbit`）**：三颗光学球体沿轨道缓慢运转，工作时亮起脉冲光环，派单 / 回执 / 请示拉出贝塞尔光流连线，**每颗星球周围环绕着活跃 Session 3D 卫星**，点选即可细查。
 - **免权限仿菜单栏下拉窗（`M`）与独立小窗（`/widget`）**：保留菜单栏最常用的速览、拍板与任务电量条体验，完全基于浏览器实现，Mac / Windows 用户零权限负担。
 - **纯监工定位的 iPad 局域网模式（`--lan --read-only-lan`）**：同一 Wi-Fi 下 iPad 浏览器打开即可专心监工，**刻意移除分 Agent 单聊/遥控面板**，避免界面冗杂。
@@ -57,21 +88,9 @@
 
 ---
 
-## 让你的 Agent 帮你配置（先问工作流，再分析落地）
+## 其他平台能力与补充说明
 
-公开版已彻底移除作者的个人规则、私有路径与本机习惯。**在你的 Agent 动任何配置之前，它会先采访你自己的工作流**，再对照 TriBody 五大通用原则做分析，等你拍板后再生成只属于你的配置。
-
-把下面这段提示词连同仓库地址发给你的 Agent（Antigravity、Claude Code、Codex、Cursor 等具备终端权限的 Agent 均可）：
-
-> 请在这台电脑上安装 https://github.com/AFangTeam/TriBody-Agents 。先阅读 README.md、docs/AGENT_START.md 和 docs/WORKFLOW_INTERVIEW.md。
->
-> 重要：先不要直接写我的配置文件或 Agent 规则。请先进入第一阶段（工作流访谈）：先向我了解我实际在用的模型/工具、日常任务类型、额度或上下文痛点，以及哪些操作必须经我确认；然后结合 TriBody 五大协同原则帮我分析并给出定制建议；等我确认后，再生成本地配置、启动监工台与 3D 星盘网页 App，并运行 scripts/verify_setup.py 完成自检。
-
-配套引导文档：
-- [Agent 引导安装协议（AGENT_START.md）](docs/AGENT_START.md)
-- [工作流访谈清单与映射表（WORKFLOW_INTERVIEW.md）](docs/WORKFLOW_INTERVIEW.md)
-- [TriBody 五大通用协同原则（ARCHITECTURE.md）](docs/ARCHITECTURE.md)
-- [可复用 Agent Skill（tribody-setup）](.agents/skills/tribody-setup/SKILL.md)
+上方已提供 **一句话 Agent 配置入口**；若你想手动启动或了解更多引导细节，见下方脚本与 [docs/AGENT_START.md](docs/AGENT_START.md)。
 
 ---
 
