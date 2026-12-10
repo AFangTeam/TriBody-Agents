@@ -19,20 +19,11 @@
 
 ## Watch TriBody Agents in Action
 
-> **Video walkthrough coming soon** (companion episode by **AFang EricFang**, Chinese audio).
->
-> **Reserved Video Title:** `TBD — My Three-Body AI Agent System`
-> **Reserved Links:** YouTube *(coming soon)* · Bilibili *(coming soon)*
->
-> *Maintainer drop-in slot: place the cover at `assets/video/cover.jpg` (or use the YouTube thumbnail URL) and uncomment the block below once published. See [assets/video/README.md](assets/video/README.md).*
+[![Claude老被封？我搭了个三体AI系统 (Chinese audio)](assets/video/cover.jpg)](https://www.youtube.com/watch?v=JwBqrKzmcXE)
 
-<!--
-[![VIDEO_TITLE_HERE (Chinese audio)](assets/video/cover.jpg)](https://www.youtube.com/watch?v=YOUTUBE_VIDEO_ID)
-
-[Watch on YouTube](https://www.youtube.com/watch?v=YOUTUBE_VIDEO_ID) · [Watch on Bilibili · 阿方EricFang](https://www.bilibili.com/video/BILIBILI_BV_ID/)
+[Watch on YouTube](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [Watch on Bilibili · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [Watch on Xiaohongshu](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
 By AFang EricFang. Video language: Chinese.
--->
 
 ---
 

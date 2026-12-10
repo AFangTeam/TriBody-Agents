@@ -17,20 +17,11 @@
 
 ## 视频演示
 
-> **配套视频即将上线**（作者：**阿方 EricFang**，中文语音）。
->
-> **预留视频标题：** `待补充 —— 我的三体 AI Agent 系统`
-> **预留链接：** YouTube *（即将上线）* · Bilibili *（即将上线）*
->
-> *后续发布只需将封面放到 `assets/video/cover.jpg`（或填写 YouTube 封面地址）并取消下方注释即可，保持 YouTube 优先、B 站在后。详见 [assets/video/README.md](assets/video/README.md)。*
+[![Claude老被封？我搭了个三体AI系统（中文语音）](assets/video/cover.jpg)](https://www.youtube.com/watch?v=JwBqrKzmcXE)
 
-<!--
-[![视频标题占位（中文语音）](assets/video/cover.jpg)](https://www.youtube.com/watch?v=YOUTUBE_VIDEO_ID)
-
-[在 YouTube 观看](https://www.youtube.com/watch?v=YOUTUBE_VIDEO_ID) · [在 B 站观看 · 阿方EricFang](https://www.bilibili.com/video/BILIBILI_BV_ID/)
+[在 YouTube 观看](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [在 B 站观看 · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [在小红书观看](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
 作者：阿方 EricFang。视频语言：中文。
--->
 
 ---
 
