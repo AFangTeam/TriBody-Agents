@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## v0.4.1 — 2026-12-10
+- **E59 视频体验优化、真正一句话配置入口与深度 Windows VM 全链路实测闭环**：
+  - **真正一句话 Agent 配置与仓库内自读协议（`README.md`、`README.en.md`、`AGENTS.md`、`docs/`、`templates/`）**：重构开头介绍（紧扣「好用排序与能放开用排序恰好相反」）；对观众只保留真正的一句话指令（Antigravity 与 Codex 各一句），将工作流先问、模型能力分工表、Claude Opus 高门槛防榨干护栏（禁止日常写码/翻源码/常规调试、`<=3KB` 纯文本简报）及收尾 4 行速查卡全部下沉至仓库折叠协议与文档中供 Agent 自读。
+  - **高并发配置锁加固（`tribody/config.py`）**：通过实跑 Windows Server 2025 20 线程并发压测捉出并修复 `config.json` 跨线程写入竞争，新增模块级 `_CONFIG_LOCK` 串行化原子写入并将 Windows `PermissionError` 退避重试窗口扩大至 10 次带抖动指数退避。
+  - **深度 Windows VM 全链路 E2E（`scripts/verify_windows_e2e.py`、`scripts/verify_browser.py`）**：在 `windows-2022`（Python 3.11）与 `windows-2025`（Python 3.13）实跑通过真实 `scripts\start.cmd` 服务进程树与目录无锁清理、无 `PYTHONUTF8` 中文路径 CLI 全流程、`.cmd`/`.ps1` 执行器与异步派单无锁、NTFS 4 线程并发投递箱压测，以及 Playwright Chromium + **Microsoft Edge** 12 项渲染/PWA/快捷键验收。
+
 ## v0.4.0 — 2026-12-10
 - **Windows 全链路兼容、一键启动体验与云端 Windows VM 实测闭环**：
   - **执行器与回执兼容（`tribody/executor.py`、`tribody/verify.py`、`tribody/__main__.py`）**：支持 `.ps1`（`pwsh`/`powershell -NoProfile -ExecutionPolicy Bypass -File`，仍 `shell=False`）与 `.cmd`/`.bat` 包装；异步派单（`wait=False`）及时关闭父进程日志句柄并附带 `CREATE_NO_WINDOW`；修复 `--wait` 参数被 `or True` 覆盖的缺陷；增加控制台 UTF-8 自配置防止中文 Windows GBK 终端乱码；`verify.py` 剥离 Windows 引号并支持 `py -3` 启动器。

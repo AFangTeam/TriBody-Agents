@@ -201,8 +201,8 @@ python3 -m tribody status --priority critical --json
 | 大页面监工台、3D 星盘与卫星、仿菜单栏下拉与 PWA | 已实现并通过真实浏览器验证 | 无头 Chrome 桌面 + 窄屏 8 项验收零报错，纯原生 HTML/CSS/Canvas/SVG，零 CDN 依赖。 |
 | iPad / 局域网只读监工（`--lan --read-only-lan`） | 已实现并通过测试 | 开启只读后远端可自由监工，写操作统一返回 `HTTP 403`。 |
 | 隐私与个人规则隔离 | 已通过自动审计 | 内置 `scripts/privacy_audit.py` 自动扫描；本地 `data/` 默认忽略不提交。 |
-| Windows 云端 VM 实测（Server 2022 / 2025） | 已通过 4 平台 CI 实测 | 已启用 [.github/workflows/desktop.yml](.github/workflows/desktop.yml)，在 `windows-2022`（Python 3.11）与 `windows-2025`（Python 3.13）实跑通过 `setup.ps1`/`setup.cmd`、28 项单测（含模拟 `codex.cmd` 执行器与 SHA-256 验真）、无 `PYTHONUTF8` 中文 CLI、ZIP 干净安装及 Playwright Chromium 渲染（同矩阵亦覆盖 `macos-latest` 与 `ubuntu-latest`）。 |
-| 物理 Windows 10/11 桌面真机与真实 `codex` CLI 联调 | 待用户真机验收 | 云端 Server VM 已跑通全部自动化链路；本机真实 `codex` CLI 交互与 Windows 10/11 防火墙/Edge 安装体验仍需在物理机实测确认。 |
+| Windows 云端 VM 深度全链路实测（Server 2022 / 2025） | 已通过 4 平台 CI 深度实测 | 已启用 [.github/workflows/desktop.yml](.github/workflows/desktop.yml)，在 `windows-2022`（Python 3.11）与 `windows-2025`（Python 3.13）实跑通过：`setup.ps1`/`setup.cmd`、28 项单测（0 跳过）、[verify_windows_e2e.py](scripts/verify_windows_e2e.py) 4 项深度 E2E（真实 `start.cmd` 启停与无锁删目录、无 `PYTHONUTF8` 中文路径 CLI 全流程、`.cmd`/`.ps1` 执行器与异步无锁、NTFS 4 线程并发投递箱）、ZIP 干净安装及 Playwright **Chromium + Microsoft Edge** 12 项渲染/PWA 验收（同矩阵覆盖 `macos-latest` 与 `ubuntu-latest`）。 |
+| 物理 Windows 10/11 桌面真机与真实 `codex` CLI 联调 | 待用户真机验收 | 云端 Server VM 已跑通全部自动化与真实 Edge 链路；本机真实 `codex` CLI 交互与物理机 Windows Defender 局域网弹窗仍待物理机实测确认。 |
 | 单 Agent 直聊面板与原生桌面菜单栏程序 | 刻意不包含 | 专注零权限网页 App 与纯监工体验，不向 Mac/Windows 申请额外系统权限。 |
 
 ---
