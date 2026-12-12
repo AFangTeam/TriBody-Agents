@@ -3,27 +3,10 @@
 from __future__ import annotations
 
 import datetime as dt
-import math
 from typing import Any
 
+from .freshness import effective_quotas, parse_timestamp
 from .store import TriBodyStore, utc_now
-
-
-def _parse_iso(stamp: str | None) -> dt.datetime | None:
-    if not stamp:
-        return None
-    try:
-        return dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-
-
-def _valid_pct(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)) and math.isfinite(value) and 0.0 <= float(value) <= 100.0:
-        return float(value)
-    return None
 
 
 def evaluate_gate_budget(
@@ -33,13 +16,20 @@ def evaluate_gate_budget(
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
     now = now or dt.datetime.now(dt.timezone.utc)
+    advisor = effective_quotas(quotas, config, now)["advisor"]
+    return _gate_budget(advisor["remaining_pct"], gate_records, config, now)
+
+
+def _gate_budget(
+    advisor_pct: float | None,
+    gate_records: list[dict[str, Any]],
+    config: dict[str, Any],
+    now: dt.datetime,
+) -> dict[str, Any]:
     gate_cfg = config.get("advisor_gates", {})
     routing_cfg = config.get("routing", {})
     window_sec = int(gate_cfg.get("window_seconds", 18000))
     breaker_pct = float(routing_cfg.get("advisor_breaker_threshold_pct", 30.0))
-
-    advisor_q = quotas.get("advisor", {})
-    advisor_pct = _valid_pct(advisor_q.get("remaining_pct"))
 
     if advisor_pct is None:
         limit = int(gate_cfg.get("unknown_quota_limit", 2))
@@ -53,7 +43,7 @@ def evaluate_gate_budget(
 
     recent: list[dict[str, Any]] = []
     for row in gate_records:
-        ts = _parse_iso(row.get("at"))
+        ts = parse_timestamp(row.get("at"))
         if ts and 0 <= (now - ts).total_seconds() < window_sec:
             recent.append(row)
 
@@ -134,23 +124,16 @@ def evaluate_routing(
     now = now or dt.datetime.now(dt.timezone.utc)
     r_cfg = config.get("routing", {})
     roles = config.get("roles", {})
-    stale_after = int(r_cfg.get("quota_stale_after_seconds", 21600))
 
     hub_name = roles.get("hub", {}).get("name", "Hub")
     exec_name = roles.get("executor", {}).get("name", "Executor")
     adv_name = roles.get("advisor", {}).get("name", "Advisor")
     adv_provider = roles.get("advisor", {}).get("provider", "Claude")
 
-    def fresh_pct(role: str) -> float | None:
-        q = quotas.get(role, {})
-        ts = _parse_iso(q.get("synced_at"))
-        if ts is not None and abs((now - ts).total_seconds()) > stale_after:
-            return None
-        return _valid_pct(q.get("remaining_pct"))
-
-    hub_pct = fresh_pct("hub")
-    exec_pct = fresh_pct("executor")
-    adv_pct = fresh_pct("advisor")
+    current = effective_quotas(quotas, config, now)
+    hub_pct = current["hub"]["remaining_pct"]
+    exec_pct = current["executor"]["remaining_pct"]
+    adv_pct = current["advisor"]["remaining_pct"]
 
     hub_thin = float(r_cfg.get("hub_thin_threshold_pct", 30.0))
     exec_rec = float(r_cfg.get("executor_recovery_threshold_pct", 20.0))
@@ -161,7 +144,7 @@ def evaluate_routing(
     project_hit = bool(project and project.strip().lower() in must_list)
     force_advisor = (priority == "critical") or project_hit
 
-    budget = evaluate_gate_budget(quotas, gate_records, config, now=now)
+    budget = _gate_budget(adv_pct, gate_records, config, now)
 
     if exec_pct is not None and exec_pct < exec_rec:
         tier = "executor_recovery"

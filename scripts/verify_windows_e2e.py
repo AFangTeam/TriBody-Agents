@@ -143,6 +143,74 @@ def chinese_cli(root):
             "pythonutf8_unset": True}
 
 
+def quota_sync(root):
+    """Exercise the real CLI and its child processes without installed CLIs or login data."""
+    binaries = root / "额度工具 bin"
+    binaries.mkdir()
+    # Never inherit provider variables or fall through to a user's PATH.
+    env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "COMSPEC", "PATHEXT",
+                                            "TEMP", "TMP", "TMPDIR", "LANG", "LC_CTYPE") if key in os.environ}
+    env.update(PATH=str(binaries), TRIBODY_PYTHON=sys.executable, HOME=str(root), USERPROFILE=str(root),
+               CODEX_HOME=str(root / "codex"), APPDATA=str(root), LOCALAPPDATA=str(root))
+    (binaries / "fixture.py").write_text('''import json, sys
+from pathlib import Path
+if sys.argv[1:] == ["agy", "usage", "--json"]:
+    groups = [
+        {"name": "Gemini", "buckets": [
+            {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.87},
+            {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.46}]},
+        {"name": "Claude / GPT", "buckets": [
+            {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.39}]},
+    ]
+    print(json.dumps({"status": "SUCCESS", "command": {"data": {"groups": groups}}}))
+elif sys.argv[1:] == ["codex", "app-server"]:
+    request = json.loads(input())
+    assert request["method"] == "initialize"
+    print(json.dumps({"id": request["id"], "result": {}}), flush=True)
+    assert json.loads(input())["method"] == "initialized"
+    request = json.loads(input())
+    assert request["method"] == "account/rateLimits/read"
+    weekly = {"usedPercent": 101 if Path(__file__).with_name("invalid").exists() else 73.25,
+              "windowDurationMins": 10080}
+    result = {"rateLimitsByLimitId": {"codex": {"primary": None, "secondary": weekly}}}
+    print(json.dumps({"id": request["id"], "result": result}), flush=True)
+else:
+    sys.exit(1)
+''', encoding="ascii")
+    for name in ("agy", "codex"):
+        if WINDOWS:
+            (binaries / (name + ".cmd")).write_text(
+                '@echo off\n"%TRIBODY_PYTHON%" -I "%~dp0fixture.py" "%~n0" %*\n', encoding="ascii")
+        else:
+            script = binaries / name
+            script.write_text('#!/bin/sh\nexec "$TRIBODY_PYTHON" -I "${0%/*}/fixture.py" "${0##*/}" "$@"\n',
+                              encoding="ascii")
+            script.chmod(0o700)
+
+    home = root / "自动额度 workspace"
+    args = ("--data-dir", str(home))
+    quotas = cli(env, *args, "quota-sync", "--once")["quotas"]
+    for role, source, pct, windows in (("hub", "agy_gemini", 46, 2), ("advisor", "agy_shared", 39, 1),
+                                       ("executor", "codex", 26.75, 1)):
+        row = quotas[role]
+        require(row["source"] == source and row["remaining_pct"] == pct, f"Unexpected {role} quota")
+        require(len(row["windows"]) == windows, f"Unexpected {role} windows")
+    require(quotas["executor"]["windows"][0]["window_minutes"] == 10080, "Codex weekly window lost")
+    require((home / "quota-sync.json").is_file() and not (home / "quotas.json").exists(),
+            "Automatic telemetry and manual records must stay separate")
+    require(cli(env, *args, "status", "--json")["quotas"]["executor"]["remaining_pct"] == 26.75,
+            "Quota did not reach the next CLI process")
+
+    (binaries / "invalid").touch()
+    retry = cli(env, *args, "quota-sync", "--once")
+    require(retry["errors"] == {"codex": "invalid"}, "Invalid Codex usage was not diagnosed")
+    fresh = retry["quotas"]
+    require(fresh["executor"]["remaining_pct"] is None and fresh["hub"]["remaining_pct"] == 46,
+            "Invalid Codex input should invalidate its previous balance and leave Gemini intact")
+    return {"fixtures": ["agy", "codex"], "manual_input": False, "weekly_only": True,
+            "shared_pool": True, "invalid_input_isolated": True}
+
+
 def executors(root):
     home, workspace, binaries = root / "data", root / "中文 workspace", root / "fake-bin"
     workspace.mkdir()
@@ -252,7 +320,8 @@ def main():
     report = {"ok": True, "platform": sys.platform, "python": sys.version.split()[0],
               "windows_full_suite": WINDOWS, "checks": {}}
     for name, function, windows_only in (("E2E-1", cmd_service, True), ("E2E-2", chinese_cli, False),
-                                         ("E2E-3", executors, True), ("E2E-4", concurrent_inbox, False)):
+                                         ("E2E-3", executors, True), ("E2E-4", concurrent_inbox, False),
+                                         ("E2E-5", quota_sync, False)):
         if windows_only and not WINDOWS:
             report["checks"][name] = {"status": "skipped", "reason": "Requires Windows"}
             continue

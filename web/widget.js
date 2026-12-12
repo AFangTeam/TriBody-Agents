@@ -9,7 +9,7 @@
   function ringHtml(pct, color, pressure) {
     const has = typeof pct === 'number' && Number.isFinite(pct);
     const val = has ? Math.max(0, Math.min(100, pct)) : 0;
-    return `<div class="ring-box" style="--card-accent:${esc(color)}"><svg viewBox="0 0 72 72"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.15}"/></svg><span class="ring-center">${has ? Math.round(val) + '%' : '—'}</span></div>`;
+    return `<div class="ring-box" style="--card-accent:${esc(color)}"><svg viewBox="0 0 72 72"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.15}"/></svg><span class="ring-center">${has ? val + '%' : '—'}</span></div>`;
   }
 
   async function poll() {
@@ -21,7 +21,7 @@
       const pending = (data.decisions || []).filter(d => d.status === 'pending');
       const running = (data.tasks || []).filter(tk => tk.status === 'in_progress' || tk.status === 'review');
 
-      document.getElementById('widgetStatus').textContent = pending.length
+      document.getElementById('widgetStatus').textContent = data.is_demo ? t('statusDemo') : pending.length
         ? t('popoverPending').replace('{n}', pending.length)
         : running.length
           ? t('popoverRunning').replace('{n}', running.length)
@@ -32,7 +32,7 @@
 
       document.getElementById('widgetRings').innerHTML = (data.orbit?.nodes || []).map(n => {
         const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
-        return `<div class="popover-ring-item">${ringHtml(n.remaining_pct, n.color, n.pressure)}<strong>${esc(n.name)}</strong><small>${burn}</small></div>`;
+        return `<div class="popover-ring-item">${ringHtml(n.remaining_pct, n.color, n.pressure)}<strong>${esc(n.name)}</strong><small>${n.source === 'agy_shared' ? esc(t('agy_shared')) : burn}</small></div>`;
       }).join('');
 
       const decEl = document.getElementById('widgetDecision');

@@ -85,7 +85,11 @@
           <p class="hero-kicker" data-i18n="heroKicker">THREE-BODY MULTI-AGENT ORCHESTRATION</p>
           <h1 data-i18n="heroTitle">See every handoff. Guard every token.</h1>
         </div>
-        <span class="hero-meta" data-i18n="heroMeta">Quota · Dispatch · 3D Orbit</span>
+        <div id="quotaControls" hidden>
+          <span class="hero-meta" id="quotaSyncStatus" role="status"></span>
+          <button type="button" id="quotaSyncNow" data-i18n="syncNow" hidden>Sync now</button>
+          <button type="button" id="quotaAuto" aria-pressed="false"></button>
+        </div>
       </header>
 
       <div id="routingBanner" class="routing-banner">
@@ -234,6 +238,7 @@
   <dialog id="quotaDialog">
     <h2 data-i18n="modalQuota">Calibrate Role Quota</h2>
     <form id="quotaForm">
+      <p class="empty-note" id="manualHint" data-i18n="manualHint" hidden></p>
       <label><span data-i18n="fieldRole">Role</span>
         <select name="role">
           <option value="hub">Hub</option>
@@ -242,10 +247,10 @@
         </select>
       </label>
       <label><span data-i18n="fieldRemaining">Remaining (%)</span>
-        <input name="remaining_pct" type="number" min="0" max="100" step="0.1" required placeholder="0 - 100">
+        <input name="remaining_pct" type="number" min="0" max="100" step="0.01" required placeholder="0 - 100">
       </label>
       <label><span data-i18n="fieldBurn">Burn rate (% / hour, optional)</span>
-        <input name="burn_rate_pct_per_h" type="number" min="0" max="100" step="0.1" placeholder="e.g. 5.5">
+        <input name="burn_rate_pct_per_h" type="number" min="0" max="100" step="0.01" placeholder="e.g. 5.5">
       </label>
       <label><span data-i18n="fieldWindow">Window label</span>
         <input name="window_label" value="5h window">

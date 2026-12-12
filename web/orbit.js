@@ -757,7 +757,7 @@
           return;
         }
         const lang = i18n.getLang();
-        const pct = typeof n.remaining_pct === 'number' ? `${n.remaining_pct.toFixed(1)}%` : t('unknown');
+        const pct = typeof n.remaining_pct === 'number' ? `${n.remaining_pct}%` : t('unknown');
         const burn = typeof n.burn_rate_pct_per_h === 'number' ? `${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
         const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
         const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
@@ -769,7 +769,7 @@
           <div class="orbit-card-heading">
             <h2>${esc(n.name)}${n.provider ? ` · ${esc(n.provider)}` : ''}</h2>
             <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>
-            <small class="empty-note">${esc(lang === 'zh' ? n.role_zh : n.role_en)}</small>
+            <small class="empty-note">${esc(lang === 'zh' ? n.role_zh : n.role_en)}${n.windows?.length ? ' · ' + esc(t(n.source)) : ''}</small>
           </div>
           <dl>
             <div><dt>${t('remaining')}</dt><dd>${pct}</dd></div>

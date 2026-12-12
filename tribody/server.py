@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import mimetypes
 import socket
@@ -13,9 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from .collectors import InboxCollector, collect_local_sessions_metadata
-from .config import _configure_console_utf8, load_config, repo_root, resolve_data_dir, save_config
+from .config import _configure_console_utf8, deep_merge, load_config, repo_root, resolve_data_dir, save_config
 from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
+from .quota_sync import QuotaSync
 from .routing import evaluate_routing, reserve_advisor_gate
 from .store import TriBodyStore, utc_now
 
@@ -70,6 +72,7 @@ class TriBodyApp:
         self.web_dir = repo_root() / "web"
         self.assets_dir = repo_root() / "assets"
         self.demo_mode = demo_mode
+        self.quota_sync = QuotaSync(data_dir, demo_mode)
         self.listen_host = listen_host
         self.listen_port = listen_port
         self.read_only_lan = read_only_lan
@@ -77,19 +80,23 @@ class TriBodyApp:
     def snapshot(self, force_demo: bool | None = None, lang: str | None = None) -> dict[str, Any]:
         use_demo = self.demo_mode if force_demo is None else force_demo
         config = self.store.get_config()
+        now = None
         if use_demo:
             snap = build_demo_snapshot(config, lang=lang)
         else:
-            self.inbox.poll()
-            collect_local_sessions_metadata(self.store)
-            quotas = self.store.get_quotas()
+            if not self.demo_mode:
+                self.inbox.poll()
+                collect_local_sessions_metadata(self.store)
+            now = dt.datetime.now(dt.timezone.utc)
+            quotas = self.store.get_quotas(config, now)
             gates = self.store.get_gates(limit=100)
-            routing = evaluate_routing(quotas, gates, config)
+            routing = evaluate_routing(quotas, gates, config, now=now)
             snap = {
                 "is_demo": False,
                 "server_time": utc_now(),
                 "config": config,
                 "quotas": quotas,
+                "quota_sync": self.quota_sync.status(config),
                 "routing": routing,
                 "tasks": self.store.get_tasks(),
                 "decisions": self.store.get_decisions(),
@@ -97,7 +104,7 @@ class TriBodyApp:
                 "dispatches": self.store.get_dispatches(limit=24),
                 "gates": list(reversed(gates[-20:])),
             }
-        snap["orbit"] = project_orbit(snap)
+        snap["orbit"] = project_orbit(snap, now=now)
         return snap
 
     def remote_info(self) -> dict[str, Any]:
@@ -134,6 +141,15 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
         def _is_loopback(self) -> bool:
             ip = (self.client_address[0] or "").strip()
             return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+        def _local_origin(self) -> bool:
+            host = self.headers.get("Host", "").lower()
+            port = self.server.server_port
+            allowed = {f"{name}:{port}" for name in ("localhost", "127.0.0.1", "[::1]")}
+            if port == 80:
+                allowed.update(("localhost", "127.0.0.1", "[::1]"))
+            origin = self.headers.get("Origin")
+            return self._is_loopback() and host in allowed and (origin is None or origin == "http://" + host)
 
         def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -196,6 +212,8 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 return
             if path == "/api/state":
                 snap = app.snapshot(force_demo=force_demo, lang=lang_q)
+                if "quota_sync" in snap:
+                    snap["quota_sync"]["can_control"] = self._local_origin() and not app.demo_mode
                 snap["read_only_client"] = app.read_only_lan and not self._is_loopback()
                 self._send_json(snap)
                 return
@@ -253,10 +271,23 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             try:
                 if path == "/api/demo/toggle":
                     app.demo_mode = bool(body.get("enabled", not app.demo_mode))
+                    app.quota_sync.set_demo(app.demo_mode)
                     self._send_json({"ok": True, "demo_mode": app.demo_mode})
                     return
+                if app.demo_mode or urllib.parse.parse_qs(parsed.query).get("demo") == ["1"]:
+                    self._send_json({"ok": False, "error": "demo_read_only"}, HTTPStatus.CONFLICT)
+                    return
+                if path == "/api/quota-sync":
+                    if not self._local_origin() or self.headers.get_content_type() != "application/json":
+                        self._send_json({"ok": False, "error": "local_only"}, HTTPStatus.FORBIDDEN)
+                        return
+                    if not isinstance(body.get("enabled"), bool):
+                        raise ValueError("expected_boolean")
+                    app.quota_sync.configure(body["enabled"])
+                    self._send_json({"ok": True, "enabled": app.quota_sync.enabled})
+                    return
                 if path == "/api/config":
-                    save_config(app.data_dir, body)
+                    save_config(app.data_dir, deep_merge(load_config(app.data_dir), body))
                     self._send_json({"ok": True, "config": load_config(app.data_dir)})
                     return
                 if path == "/api/quotas":
@@ -392,8 +423,10 @@ def run_server(
             print(f"  iPad / LAN   : http://{ip}:{port}/   (3D Orbit: http://{ip}:{port}/orbit)")
     print(f"  Workspace    : {resolved}")
     try:
+        app.quota_sync.set_demo(demo_mode)
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down TriBody Cockpit.")
     finally:
+        app.quota_sync.set_demo(True)
         server.server_close()

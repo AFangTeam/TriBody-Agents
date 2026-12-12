@@ -47,6 +47,99 @@ def _check_pwa_and_controls(page, base):
     assert page.request.get(base + "/api/state").json()["is_demo"] is True
 
 
+def _check_overlapping_polls(page, base):
+    for path, period in (("/", 5000), ("/orbit", 4000)):
+        page.goto(base + path, wait_until="networkidle")
+        result = page.evaluate("""async period => {
+            const fetchState = window.fetch, schedule = window.setTimeout;
+            const old = await (await fetchState('/api/state?demo=1')).json();
+            const latest = await (await fetchState('/api/state?demo=0')).json();
+            let release, calls = 0, timers = 0;
+            const gate = new Promise(resolve => { release = resolve; });
+            window.fetch = async (url, opts) => {
+                if (!String(url).startsWith('/api/state?')) return fetchState(url, opts);
+                const first = ++calls === 1;
+                if (first) await gate;
+                return {ok: true, json: async () => first ? old : latest};
+            };
+            window.setTimeout = (fn, ms, ...args) => {
+                if (ms === period) ++timers;
+                return schedule(fn, ms, ...args);
+            };
+            try {
+                document.querySelector('[data-set-lang=en]').click();
+                document.querySelector('[data-set-lang=zh]').click();
+                await new Promise(resolve => schedule(resolve, 0));
+                release();
+                await new Promise(resolve => schedule(resolve, 0));
+                return {calls, timers, demo: !document.querySelector('.orbit-demo-badge').hidden};
+            } finally {
+                window.fetch = fetchState;
+                window.setTimeout = schedule;
+            }
+        }""", period)
+        assert result == {"calls": 2, "timers": 1, "demo": False}, (path, result)
+
+
+def _check_orbit_demo_preview(page, base):
+    assert page.request.get(base + "/api/state").json()["is_demo"] is True
+    page.goto(base + "/orbit?demo=1&lang=en", wait_until="networkidle")
+    for mode in ("0", "1"):
+        page.click("#demoBtn")
+        page.wait_for_function("""mode => {
+            const query = new URLSearchParams(location.search);
+            return query.get('demo') === mode && query.get('lang') === 'en'
+                && document.querySelector('#demoBtn').getAttribute('aria-pressed') === String(mode === '1')
+                && document.querySelector('.orbit-demo-badge').hidden === (mode === '0');
+        }""", arg=mode)
+        assert page.request.get(base + "/api/state").json()["is_demo"] is True
+    page.goto(base + "/orbit", wait_until="networkidle")
+    for enabled in (False, True):
+        page.click("#demoBtn")
+        page.wait_for_function("enabled => document.querySelector('#demoBtn').getAttribute('aria-pressed') === String(enabled)", arg=enabled)
+        assert page.request.get(base + "/api/state").json()["is_demo"] is enabled
+
+
+def _check_quota_controls(page, base, app):
+    from unittest.mock import patch
+    from tribody.official_quota import _parse_agy, _parse_codex
+
+    page.goto(base + "/?lang=zh", wait_until="networkidle")
+    assert not page.locator("#quotaAuto").is_visible()
+    assert page.locator("[data-edit-quota]").count() == 0
+    assert page.request.post(base + "/api/quotas", data={"role": "hub", "remaining_pct": 43}).status == 409
+    assert not app.store.quotas_path.exists()
+    page.click("#demoToggle")
+    page.wait_for_selector("#quotaAuto", timeout=5000)
+    assert all(x == "—" for x in page.locator("#quotaGrid .ring-center").all_text_contents())
+    agy = _parse_agy({"status": "SUCCESS", "command": {"data": {"groups": [
+        {"name": "Gemini", "buckets": [{"window": "weekly", "remaining_fraction": 0.873},
+                                        {"window": "5h", "remaining_fraction": 0.73}]},
+        {"name": "Claude / GPT", "buckets": [{"window": "5h", "remaining_fraction": 0.64},
+                                              {"window": "weekly", "remaining_fraction": 0.299}]}
+    ]}}})
+    codex = _parse_codex({"rateLimits": {"primary": {"usedPercent": 73.25, "windowDurationMins": 10080}}})
+    with patch("tribody.quota_sync.fetch_agy", return_value=agy), patch("tribody.quota_sync.fetch_codex", return_value=codex):
+        try:
+            page.click("#quotaAuto")
+            page.wait_for_function("document.querySelectorAll('#quotaGrid .quota-window').length === 5", timeout=9500)
+            assert page.locator("#quotaGrid .ring-center").all_text_contents() == ["73%", "26.75%", "29.9%"]
+            assert "Claude/GPT 共享" in page.locator("#quotaGrid").inner_text()
+            assert not app.store.quotas_path.exists()
+            page.click('[data-edit-quota="hub"]')
+            assert page.input_value("#quotaForm [name=remaining_pct]") == "73"
+            page.select_option("#quotaForm [name=role]", "executor")
+            assert page.input_value("#quotaForm [name=remaining_pct]") == "26.75"
+            page.keyboard.press("Escape")
+            page.click("#quotaAuto")
+            page.wait_for_function("document.querySelectorAll('#quotaGrid .quota-window').length === 0", timeout=5500)
+            assert not app.quota_sync.enabled
+        finally:
+            app.quota_sync.configure(False)
+    page.click("#demoToggle")
+    page.wait_for_function("document.querySelector('#statusPill').dataset.mode === 'demo'")
+
+
 def main() -> int:
     try:
         from playwright.sync_api import sync_playwright
@@ -107,6 +200,8 @@ def main() -> int:
                         checks["desktop_cockpit_and_3d_canvas"] = True
                         _check_pwa_and_controls(page, base)
                         checks["pwa_theme_and_live_controls"] = True
+                        _check_quota_controls(page, base, app)
+                        checks["quota_auto_sync_windows_and_demo_isolation"] = True
 
                         # Verify zero-permission Menu-Bar Dropdown (click + shortcut M)
                         page.click("#menuBarBtn")
@@ -219,6 +314,10 @@ def main() -> int:
                         snap2 = pulse_page.locator("#orbitFull canvas").screenshot()
                         assert snap1 != snap2, "Active planet without links must animate visible pulse frames"
                         checks["independent_single_planet_pulse_without_links"] = True
+                        _check_overlapping_polls(orbit_page, base)
+                        checks["only_latest_poll_renders_and_reschedules"] = True
+                        _check_orbit_demo_preview(orbit_page, base)
+                        checks["orbit_preview_preserves_server_mode"] = True
                     except Exception as exc:
                         errors.append(f"{channel}: {type(exc).__name__}: {exc}")
                     finally:

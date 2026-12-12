@@ -11,6 +11,7 @@ from pathlib import Path
 from .collectors import collect_local_sessions_metadata
 from .config import _configure_console_utf8, ensure_initialized, load_config, resolve_data_dir
 from .executor import dispatch_to_executor
+from .quota_sync import publish_sample, sample
 from .routing import evaluate_routing, reserve_advisor_gate
 from .server import run_server
 from .store import TriBodyStore
@@ -42,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     p_status.add_argument("--project", default=None, help="Project name to match against routing.must_consult_projects")
     p_status.add_argument("--hook", action="store_true", help="Output SessionStart hook JSON")
     p_status.add_argument("--json", action="store_true", help="Output structured JSON")
+
+    p_sync = sub.add_parser("quota-sync", help="Read quota windows from the selected signed-in CLIs")
+    p_sync.add_argument("--once", action="store_true", required=True, help="Update the local cache without enabling periodic queries")
 
     p_quota = sub.add_parser("quota", help="Update observed quota telemetry for a role")
     p_quota.add_argument("role", choices=("hub", "executor", "advisor"))
@@ -139,16 +143,27 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    if args.cmd == "quota-sync":
+        config = store.get_config()
+        result = sample(config)
+        ok = bool(result["records"])
+        publish_sample(data_dir, result)
+        print(json.dumps({"ok": ok, "quotas": store.get_quotas(config),
+                          "errors": result["errors"]}, ensure_ascii=False, indent=2))
+        return 0 if ok else 1
+
     if args.cmd == "status":
+        config = store.get_config()
+        quotas = store.get_quotas(config)
         routing = evaluate_routing(
-            store.get_quotas(),
+            quotas,
             store.get_gates(limit=100),
-            store.get_config(),
+            config,
             priority=args.priority,
             project=args.project,
         )
         if args.json:
-            print(json.dumps(routing, indent=2, ensure_ascii=False))
+            print(json.dumps(dict(routing, quotas=quotas), indent=2, ensure_ascii=False))
         elif args.hook:
             msg = routing["summary_zh"] if args.lang == "zh" else routing["summary_en"]
             print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}, ensure_ascii=False))

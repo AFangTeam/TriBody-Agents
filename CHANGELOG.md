@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## v0.4.3-rc.1 — Unreleased
+
+- Add opt-in Antigravity and Codex quota sync, a separate Claude Code status line adapter and explicit source selection. Preserve the manual and inbox workflows.
+- Share quota windows and freshness across the cockpit, orbit, CLI, routing and advisor gate. Keep demo actions isolated and prevent late polls from reverting the UI.
+- Exercise quota collection using synthetic CLI processes in the Windows test suite. Check the Actions run for platform results.
+
 ## v0.4.2 — 2026-12-11
 - **3D 星盘 GPU/CPU 功耗与帧率深度优化（感谢 @pagandavid758-collab，PR #1）**：
   - 将 `web/orbit.js` 每帧 1500+ 次逐段 `ctx.clip('evenodd')` 重构为 4 桶画家算法 + 解析裁剪、经纬线背面剔除与预烘焙光晕精灵，大幅降低 120Hz 屏及 Webview 下的 GPU/CPU 发热；

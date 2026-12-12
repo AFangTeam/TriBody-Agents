@@ -20,6 +20,28 @@ TriBody uses a vendor-neutral local HTTP API, CLI, and zero-permission JSON drop
 | `/widget` | Compact pop-out HUD replicating the menu-bar dropdown |
 | `/manifest.webmanifest` | PWA manifest for Safari "Add to Dock", Chrome "Install App", and iPad "Add to Home Screen" |
 
+## Automatic quota sync
+
+On the local cockpit in live mode, choose **Enable auto-sync**. It starts immediately, persists across server restarts, pauses during demo mode and polls every 60 seconds after the last query finishes. A local JSON client can send `POST /api/quota-sync` with `{"enabled":true}` to enable or refresh and `{"enabled":false}` to stop. This control accepts only loopback hosts and same-origin browser requests. LAN dashboards can display the readings. Enable LAN access only for trusted devices.
+
+For one refresh run `python -m tribody quota-sync --once`. Run `python -m tribody status --json` for the effective quotas and routing without launching CLIs. In `GET /api/state`, check `quota_sync.errors` for missing CLI, login, timeout, invalid or unavailable data. Each role in `quotas` has a source, last successful `synced_at`, reliability and any reported `windows`. Use `remaining_pct` directly, including zero. Null means unknown. The lowest remaining window drives decisions.
+
+Set each role's `quota_source` in Setup or in `config.json`. Default `auto` follows the provider name. For custom provider names select the source explicitly.
+
+| Source | Matches | Data |
+|---|---|---|
+| `agy_gemini` | Gemini, Antigravity | [Antigravity CLI](https://antigravity.google/docs/cli/commands/usage/) via `agy usage --json` |
+| `agy_shared` | Claude, Antigravity Claude | Claude/GPT shared pool on the same Antigravity account |
+| `codex` | Codex | [Codex app-server](https://developers.openai.com/codex/app-server/) via `account/rateLimits/read` |
+| `claude_code` | Claude Code | [Claude Code status line](https://code.claude.com/docs/en/statusline) with subscription windows, configured separately below |
+| `manual` | Other names | CLI, REST or inbox only |
+
+The two CLI readers require working, signed-in commands on the server's PATH. They make usage requests through the tools, without sending prompts or reading transcripts. Session file counting via `collect` is independent. Automatic readings expire after at most five minutes or when any reported window resets. A failed refresh invalidates the previous automatic balance for that source. Manual entries live in a separate file and expire after six hours by default. A newer manual calibration takes precedence until the next successful sample. Stopping auto-sync clears the polled cache and returns to manual records. The independent Claude Code adapter is unaffected.
+
+### Optional Claude Code status line
+
+Select `claude_code` for the role. Pass the status line's JSON on stdin to `python "/absolute/path/to/TriBody-Agents/scripts/claude_statusline.py"` (on Windows, use your actual script path and Python launcher). Use this as a status line command or forward input from an existing status line. Preserve any existing customization. Set the same `TRIBODY_HOME` as the server when using a custom workspace. Only normalized five-hour and seven-day `rate_limits` fields are retained. These are subscription windows. An account that supplies no such fields has no automatic Claude Code reading. No token-based estimate is used.
+
 ## Zero-Permission JSON Drop-In Inbox (`data/inbox/`)
 
 Any local script or agent hook can write a `.json` file into `data/inbox/` without needing HTTP requests or OS permissions. TriBody ingests and archives processed files into `data/inbox/processed/` automatically on poll.

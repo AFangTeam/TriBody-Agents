@@ -730,3 +730,22 @@ body.widget-mode { padding: 12px; min-height: 100svh; }
   .orbit-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .orbit-hint { display: none; }
 }
+
+/* Quota sources & provider windows */
+#quotaControls:not([hidden]) { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+#quotaControls button { white-space: nowrap; }
+.quota-windows { display: grid; gap: 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.quota-window { display: grid; grid-template-columns: minmax(2em, auto) 4.5em 1fr; align-items: center; gap: 6px; }
+.quota-window span { color: var(--ink-2); }
+.quota-window span:last-child { font-size: 11px; text-align: right; }
+.quota-window b { color: var(--ink-1); }
+.quota-foot { gap: 6px; overflow-wrap: anywhere; }
+.quota-foot button { flex: none; }
+.quota-notice { display: block; margin-top: 5px; color: var(--warn); }
+.role-edit-card select { width: 100%; margin-top: 4px; }
+.popover-ring-item .ring-center { font-size: 11px; }
+@media (max-width: 1080px) {
+  .hero-header { flex-wrap: wrap; }
+  #quotaControls:not([hidden]) { justify-content: flex-start; }
+  .quota-window { gap: 3px; }
+}

@@ -51,7 +51,7 @@
       const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const scene = window.TriBodyOrbit.mount(document.getElementById('orbitFull'), { standalone: true });
       const query = new URLSearchParams(location.search);
-      const forceDemo = query.get('demo');
+      let forceDemo = query.get('demo');
       let latest = null;
 
       const savedTheme = query.get('theme') || localStorage.getItem('tribody-theme');
@@ -60,7 +60,7 @@
       function ringHtml(pct, color, pressure) {
         const has = typeof pct === 'number' && Number.isFinite(pct);
         const val = has ? Math.max(0, Math.min(100, pct)) : 0;
-        return `<div class="ring-box" style="width:62px;height:62px;--card-accent:${esc(color)}"><svg viewBox="0 0 72 72"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.15}"/></svg><span class="ring-center" style="font-size:13px">${has ? Math.round(val) + '%' : '—'}</span></div>`;
+        return `<div class="ring-box" style="width:62px;height:62px;--card-accent:${esc(color)}"><svg viewBox="0 0 72 72"><circle class="ring-track" cx="36" cy="36" r="30"/><circle class="ring-arc" data-pressure="${esc(pressure)}" cx="36" cy="36" r="30" pathLength="100" style="stroke-dashoffset:${(100 - val).toFixed(1)};opacity:${has ? 1 : 0.15}"/></svg><span class="ring-center" style="font-size:13px">${has ? val + '%' : '—'}</span></div>`;
       }
 
       function renderSide() {
@@ -84,7 +84,7 @@
                 ${ringHtml(n.remaining_pct, n.color, n.pressure)}
                 <div class="quota-details">
                   <div class="quota-name" style="margin-bottom:4px"><strong>${esc(n.name)}</strong><small>${esc(n.provider)}</small></div>
-                  <div class="empty-note" style="margin:0">${t('burnRate')}: <b>${burn}</b></div>
+                  <div class="empty-note" style="margin:0">${n.windows?.length ? esc(t(n.source)) : t('burnRate') + ' · ' + burn}</div>
                   <div class="empty-note" style="margin:2px 0 0">${t('satellites')}: <b>${n.concurrent || 0}</b></div>
                 </div>
               </div>
@@ -94,20 +94,26 @@
       }
 
       let pollTimer = 0;
+      let pollVersion = 0;
       async function poll() {
+        // Only the newest request may update the view or schedule its next poll.
+        const version = ++pollVersion;
         clearTimeout(pollTimer);
         if (document.hidden) return;
         try {
           const params = new URLSearchParams({ lang: i18n.getLang() });
           if (forceDemo) params.set('demo', forceDemo);
           const res = await fetch(`/api/state?${params.toString()}`, { cache: 'no-store' });
-          latest = await res.json();
+          const snapshot = await res.json();
+          if (version !== pollVersion || document.hidden) return;
+          latest = snapshot;
           scene.update(latest.orbit);
           renderSide();
         } catch {
+          if (version !== pollVersion || document.hidden) return;
           scene.offline();
         }
-        if (!document.hidden) {
+        if (version === pollVersion && !document.hidden) {
           pollTimer = setTimeout(poll, 4000);
         }
       }
@@ -128,7 +134,15 @@
         localStorage.setItem('tribody-theme', next);
       };
       document.getElementById('demoBtn').onclick = async () => {
-        await fetch('/api/demo/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !latest?.is_demo }) });
+        if (forceDemo === '1' || forceDemo === '0') {
+          // A URL preview must not switch the server mode for other viewers.
+          forceDemo = forceDemo === '1' ? '0' : '1';
+          const url = new URL(location.href);
+          url.searchParams.set('demo', forceDemo);
+          history.replaceState(history.state, '', url);
+        } else {
+          await fetch('/api/demo/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !latest?.is_demo }) });
+        }
         poll();
       };
       renderSide();

@@ -30,6 +30,8 @@ Wait for the user to confirm or tweak the proposal.
 
 Only after confirmation:
 
+Match quota sources to the user's subscriptions. In particular, distinguish Antigravity's shared Claude/GPT pool from a separate Claude Code subscription. With opt-in, enable [automatic quota sync](TELEMETRY_API.md#automatic-quota-sync) in the live cockpit. Check `python -m tribody status --json` for source, freshness and remaining percentage. Leave unavailable readings unknown. Keep synthetic values in demo mode.
+
 1. **Initialize clean workspace**:
    ```bash
    python3 -m tribody init

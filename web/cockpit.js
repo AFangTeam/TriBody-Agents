@@ -18,6 +18,7 @@
   let filterQuery = '';
   let activeTab = 'overview';
   let pollTimer = 0;
+  let refreshVersion = 0;
   let toastTimer = 0;
   let inspectedTask = null;
   let cmdItems = [];
@@ -72,7 +73,7 @@
     const hasPct = typeof pct === 'number' && Number.isFinite(pct);
     const val = hasPct ? Math.max(0, Math.min(100, pct)) : 0;
     const offset = 100 - val;
-    const label = hasPct ? `${val.toFixed(0)}%` : '—';
+    const label = hasPct ? `${val}%` : '—';
     return `
       <div class="ring-box" style="--card-accent:${esc(color)}">
         <svg viewBox="0 0 72 72" aria-hidden="true">
@@ -108,14 +109,62 @@
     $('routingTier').textContent = (routing.tier || 'standard').replace(/_/g, ' ');
   }
 
+  function renderSyncControls() {
+    const sync = state?.quota_sync;
+    $('quotaControls').hidden = !sync?.can_control || state.is_demo;
+    if (!sync) return;
+    const hasCLI = Object.values(sync.sources).some(s => ['codex', 'agy_gemini', 'agy_shared'].includes(s));
+    $('quotaAuto').textContent = t(sync.enabled ? 'syncDisable' : 'syncEnable');
+    $('quotaAuto').setAttribute('aria-pressed', String(sync.enabled));
+    $('quotaAuto').disabled = !hasCLI && !sync.enabled;
+    $('quotaAuto').classList.toggle('primary', !sync.enabled);
+    $('quotaSyncNow').hidden = !sync.enabled || !hasCLI;
+    $('quotaSyncNow').disabled = sync.running;
+    $('quotaSyncStatus').textContent = t(!hasCLI ? 'syncNoCLI' : sync.running ? 'syncBusy' : sync.enabled ? 'syncActive' : 'syncHint');
+  }
+
+  function quotaInfo(n) {
+    const sync = state?.quota_sync;
+    const key = sync?.sources[n.id];
+    const err = sync?.errors[key];
+    const source = n.source === 'unconfigured' ? key : n.source;
+    let label = state.is_demo ? t('statusDemo') : source ? t(source) : t('unknown');
+    if (n.source === 'unconfigured' && !sync?.enabled && key !== 'claude_code' && !err) label = t('unconfigured');
+    if (n.window && n.window !== 'unknown' && !n.windows?.length && n.reliability === 'live') label += ' · ' + n.window;
+    let message = '';
+    if (err) message = t('sync_' + err).replace('{cli}', key === 'codex' ? 'codex' : 'agy');
+    else if (key === 'claude_code' && n.source === 'unconfigured') message = t('sync_wait');
+    else if (sync?.enabled && n.source === 'unconfigured' && key !== 'manual') message = t('syncNew');
+    const updated = n.synced_at ? t('timeAgo').replace('{time}', formatAgo(n.synced_at)) : '';
+    const detail = [label, updated].filter(Boolean).join(' · ');
+    return {message, detail};
+  }
+
   function renderQuotas() {
     const nodes = state?.orbit?.nodes || [];
     const lang = i18n.getLang();
-    const ro = !!state?.read_only_client;
+    const ro = state.read_only_client || state.is_demo;
+    renderSyncControls();
     $('quotaGrid').innerHTML = nodes.map(n => {
       const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
       const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
       const resetTxt = formatCountdown(n.resets_at);
+      const {message, detail} = quotaInfo(n);
+      const windows = [...(n.windows || [])].sort((a, b) => a.window_minutes - b.window_minutes);
+      const stats = windows.length ? `
+        <div class="quota-windows" title="${t('limitsNote')}">
+          ${windows.map(w => `<div class="quota-window">
+            <span>${esc(w.window_label === 'unknown' ? t('unknown') : w.window_label)}</span>
+            <b>${esc(w.remaining_pct)}%</b>
+            <span title="${esc(w.resets_at || '')}">${w.resets_at ? t('resetIn') + ' ' : ''}${esc(formatCountdown(w.resets_at))}</span>
+          </div>`).join('')}
+        </div>` : `
+        <div class="quota-stats">
+          <div>${t('burnRate')}<b>${burn}</b></div>
+          <div>${t('eta')}<b>${eta}</b></div>
+          <div>${t('resetIn')}<b>${esc(resetTxt)}</b></div>
+          <div>${t('satellites')}<b>${n.concurrent ?? 0}</b></div>
+        </div>`;
       const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
       return `
         <article class="quota-card" style="--card-accent:${esc(n.color)}">
@@ -125,21 +174,19 @@
               <strong>${esc(n.name)}</strong>
               <small>${esc(n.provider || (lang === 'zh' ? n.role_zh : n.role_en))}</small>
             </div>
-            <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>
+            <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${n.reliability === 'stale' ? t('syncStale') : t(pKey)}</span>
           </div>
           <div class="quota-ring-layout">
             ${svgRing(n.remaining_pct, n.color, n.pressure)}
             <div class="quota-details">
-              <div class="quota-stats">
-                <div>${t('burnRate')}<b>${burn}</b></div>
-                <div>${t('eta')}<b>${eta}</b></div>
-                <div>${t('resetIn')}<b>${esc(resetTxt)}</b></div>
-                <div>${t('satellites')}<b>${n.concurrent ?? 0}</b></div>
-              </div>
+              ${stats}
             </div>
           </div>
           <div class="quota-foot">
-            <span>${esc(n.window || '—')}</span>
+            <div>
+              <span title="${esc(n.synced_at || '')}">${esc(detail)}</span>
+              ${message ? `<span class="quota-notice">${esc(message)}</span>` : ''}
+            </div>
             ${ro ? '' : `<button type="button" class="ghost" style="padding:3px 7px" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}
           </div>
         </article>
@@ -156,7 +203,7 @@
 
     // Compact 3-dot pill in the topbar
     $('menuBarSummary').innerHTML = nodes.map(n => {
-      const pct = typeof n.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '—';
+      const pct = typeof n.remaining_pct === 'number' ? `${n.remaining_pct}%` : '—';
       return `<span class="menubar-mini-dot"><i style="background:${esc(n.color)}"></i>${pct}</span>`;
     }).join('');
 
@@ -385,7 +432,7 @@
   function renderRoleCustomizer() {
     const roles = state?.config?.roles || {};
     const form = $('rolesForm');
-    if (form.dataset.bound === '1' && document.activeElement?.closest('#rolesForm')) return;
+    if (form.dataset.dirty || (form.dataset.bound === '1' && document.activeElement?.closest('#rolesForm'))) return;
     form.innerHTML = ['hub', 'executor', 'advisor'].map(id => {
       const r = roles[id] || {};
       return `
@@ -396,6 +443,11 @@
           </div>
           <label>${t('fieldName')}<input name="${id}_name" value="${esc(r.name || id)}"></label>
           <label>${t('fieldProvider')}<input name="${id}_provider" value="${esc(r.provider || '')}"></label>
+          <label>${t('quotaSource')}<select name="${id}_source">
+            ${['auto', 'agy_gemini', 'agy_shared', 'codex', 'claude_code', 'manual'].map(key =>
+              `<option value="${key}" ${(r.quota_source || 'auto') === key ? 'selected' : ''}>${t(key)}</option>`
+            ).join('')}
+          </select></label>
         </div>
       `;
     }).join('');
@@ -410,7 +462,13 @@
     pill.dataset.mode = isDemo ? 'demo' : 'live';
     $('statusText').textContent = isDemo ? t('statusDemo') : t('statusLive');
     $('readOnlyPill').hidden = !ro;
-    $('newTaskBtn').hidden = ro;
+    $('newTaskBtn').hidden = ro || isDemo;
+    $('saveRolesBtn').disabled = ro || isDemo;
+    $('popoverCalibrate').hidden = ro || isDemo;
+    if (ro || isDemo) {
+      $('quotaDialog').close();
+      $('newTaskDialog').close();
+    }
     demoBtn.disabled = ro;
     demoBtn.setAttribute('aria-pressed', String(isDemo));
     demoBtn.textContent = isDemo ? t('btnDemoOn') : t('btnDemoOff');
@@ -552,8 +610,8 @@
       ['> Switch Theme (T)', () => $('themeBtn').click()],
       ['> Open iPad / LAN Supervision', () => openLanModal()],
       ['> Open Fullscreen 3D Orbit', () => window.open('/orbit', '_blank')],
-      ['> Calibrate Role Quota', () => $('quotaDialog').showModal()],
-      ['> New Task (N)', () => $('newTaskDialog').showModal()],
+      ['> Calibrate Role Quota', () => openQuota()],
+      ['> New Task (N)', () => { if (!$('newTaskBtn').hidden) $('newTaskBtn').click(); }],
     ];
     const tasks = (state?.tasks || []).map(tk => [`${tk.task_id} · ${tk.title}`, () => openTaskDetail(tk.task_id)]);
     const pool = isAction ? actions : [...tasks, ...actions];
@@ -571,18 +629,23 @@
   }
 
   async function refresh() {
+    // Language, mode and manual refreshes can finish in a different order.
+    const version = ++refreshVersion;
     clearTimeout(pollTimer);
     if (document.hidden) return;
     try {
-      state = await api(`/api/state?lang=${encodeURIComponent(i18n.getLang())}`);
+      const snapshot = await api(`/api/state?lang=${encodeURIComponent(i18n.getLang())}`);
+      if (version !== refreshVersion || document.hidden) return;
+      state = snapshot;
       renderAll();
       if (activeTab === 'usage') loadTokens();
     } catch {
+      if (version !== refreshVersion || document.hidden) return;
       $('statusPill').dataset.mode = 'offline';
       $('statusText').textContent = t('statusOffline');
       orbitScene.offline();
     } finally {
-      if (!document.hidden) {
+      if (version === refreshVersion && !document.hidden) {
         pollTimer = setTimeout(refresh, 5000);
       }
     }
@@ -601,8 +664,47 @@
   document.addEventListener('click', e => {
     if (!$('menuBarPopover').hidden && !e.target.closest('.menubar-wrap')) toggleMenuBar(false);
   });
-  $('popoverRefresh').onclick = () => { refresh(); showToast(t('statusLive')); };
-  $('popoverCalibrate').onclick = () => { toggleMenuBar(false); $('quotaDialog').showModal(); };
+  $('popoverRefresh').onclick = () => refresh();
+  $('popoverCalibrate').onclick = () => { toggleMenuBar(false); openQuota(); };
+
+  async function setAutoSync(enabled) {
+    if (!state?.quota_sync?.can_control || state.is_demo) return;
+    try {
+      $('quotaAuto').disabled = true;
+      $('quotaSyncNow').disabled = true;
+      await api('/api/quota-sync', {method: 'POST', body: JSON.stringify({enabled})});
+    } catch {
+      showToast(t('syncError'));
+    } finally {
+      await refresh();
+    }
+  }
+  $('quotaAuto').onclick = () => setAutoSync(!state?.quota_sync?.enabled);
+  $('quotaSyncNow').onclick = () => setAutoSync(true);
+
+  function fillQuota(role) {
+    const form = $('quotaForm');
+    const fields = form.elements;
+    const q = state?.quotas?.[role] || {};
+    form.reset();
+    fields.namedItem('role').value = role;
+    fields.remaining_pct.value = q.remaining_pct ?? '';
+    fields.burn_rate_pct_per_h.value = q.burn_rate_pct_per_h ?? '';
+    if (q.window_label && q.window_label !== 'unknown') fields.window_label.value = q.window_label;
+    if (q.resets_at && q.reliability === 'live' && Number.isFinite(Date.parse(q.resets_at))) {
+      const date = new Date(q.resets_at);
+      fields.resets_at.value = new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    }
+    const sync = state?.quota_sync;
+    $('manualHint').hidden = !sync || sync.sources[role] === 'manual' || (!sync.enabled && sync.sources[role] !== 'claude_code');
+  }
+
+  function openQuota(role = 'hub') {
+    if (!state || state.is_demo || state.read_only_client) return showToast(t('demoReadOnly'));
+    fillQuota(role);
+    $('quotaDialog').showModal();
+  }
+  $('quotaForm').elements.namedItem('role').onchange = e => fillQuota(e.target.value);
 
   $('lanBtn').onclick = openLanModal;
   $('cmdBtn').onclick = () => { $('cmdQuery').value = ''; renderCmdResults(); $('cmdDialog').showModal(); $('cmdQuery').focus(); };
@@ -696,10 +798,7 @@
       return;
     }
     const editQ = e.target.closest('[data-edit-quota]');
-    if (editQ) {
-      $('quotaForm').role.value = editQ.dataset.editQuota;
-      $('quotaDialog').showModal();
-    }
+    if (editQ) openQuota(editQ.dataset.editQuota);
   });
 
   $('copyBriefBtn').onclick = async () => {
@@ -714,7 +813,7 @@
   $('newTaskForm').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    if (state?.is_demo) await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
+    if (!state || state.is_demo || state.read_only_client) return;
     await api('/api/tasks', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd.entries())) });
     e.target.reset();
     $('newTaskDialog').close();
@@ -733,8 +832,14 @@
       resets_at: resetLocal ? new Date(String(resetLocal)).toISOString() : null,
       source: 'manual',
     };
-    if (state?.is_demo) await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: false }) });
-    await api('/api/quotas', { method: 'POST', body: JSON.stringify(payload) });
+    if (!state || state.is_demo || state.read_only_client) return;
+    try {
+      await api('/api/quotas', { method: 'POST', body: JSON.stringify(payload) });
+    } catch (error) {
+      showToast(error.message === 'demo_read_only' ? t('demoReadOnly') : error.message);
+      await refresh();
+      return;
+    }
     $('quotaDialog').close();
     await refresh();
   };
@@ -747,13 +852,16 @@
     } catch {}
   };
 
+  $('rolesForm').oninput = () => { $('rolesForm').dataset.dirty = '1'; };
   $('saveRolesBtn').onclick = async () => {
+    if (!state || state.is_demo || state.read_only_client) return;
     const fd = new FormData($('rolesForm'));
     const roles = {};
     for (const id of ['hub', 'executor', 'advisor']) {
-      roles[id] = { name: String(fd.get(`${id}_name`) || id).trim(), provider: String(fd.get(`${id}_provider`) || '').trim() };
+      roles[id] = { name: String(fd.get(`${id}_name`) || id).trim(), provider: String(fd.get(`${id}_provider`) || '').trim(), quota_source: fd.get(`${id}_source`) };
     }
     await api('/api/config', { method: 'POST', body: JSON.stringify({ roles }) });
+    delete $('rolesForm').dataset.dirty;
     showToast(t('saved'));
     await refresh();
   };
