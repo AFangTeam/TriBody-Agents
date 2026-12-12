@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## v0.5.0 — 2026-12-12
+
+- Enable Antigravity auto-sync once in the local live Cockpit. The rings use `agy usage --json` for Gemini and the shared Claude/GPT pool. Routing and advisor gates use the same snapshot.
+- Observe running Gemini and Claude sessions in the orbit using local model metadata. Missing or unrecognized data stays unknown. Turning sync off restores manual readings.
+- 实盘首页点一次「开启自动采集」，即可同步 Antigravity 额度和忙闲。无需安装 hook 或每天手填。详见[中文说明](README.zh-CN.md)。
+
 ## v0.4.2 — 2026-12-11
 - **3D 星盘 GPU/CPU 功耗与帧率深度优化（感谢 @pagandavid758-collab，PR #1）**：
   - 将 `web/orbit.js` 每帧 1500+ 次逐段 `ctx.clip('evenodd')` 重构为 4 桶画家算法 + 解析裁剪、经纬线背面剔除与预烘焙光晕精灵，大幅降低 120Hz 屏及 Webview 下的 GPU/CPU 发热；

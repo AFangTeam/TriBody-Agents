@@ -10,7 +10,7 @@ Ask these **5 concise questions** in one turn **before** configuring TriBody. Ad
 4. **Hard Approval Red Lines**: Which actions must *always* stop and ask you first? (e.g., `git push`, deleting files, publishing, spending money, external messages)
 5. **High-Stakes Projects & Cockpit Mode**:
    - Which important projects should **always** allow calling your Advisor (`routing.must_consult_projects` / `--priority critical`) so budget guardrails never over-save?
-   - Start with **Demo Mode**, hang `/orbit` on a secondary screen/iPad, or enable the opt-in metadata-only session collector? Default UI language (`zh` or `en`)?
+   - Start with **Demo Mode**, hang `/orbit` on a secondary screen/iPad, or enable the opt-in metadata-only session collector? If using Antigravity, enable automatic quotas and local session/model metadata for activity? Default UI language (`zh` or `en`)?
 
 ---
 

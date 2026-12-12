@@ -17,7 +17,7 @@ Never copy someone else's personal rules or guess the user's stack. Ask the 5 co
 2. **80% Daily Workload**: Multi-file coding/debugging, data/scripts, writing/content, UI/visual design, automation, or mixed?
 3. **Biggest Friction**: Draining flagship quota on chores, context bloat, rework loops, or tracking parallel runs?
 4. **Hard Approval Red Lines**: Which actions must always stop for human approval (`git push`, deletes, publishing, billing)?
-5. **High-Stakes Projects & Cockpit Mode**: Which critical projects must always allow Advisor review, Demo vs. Live preference, `/orbit` secondary screen, and default language (`zh`/`en`)?
+5. **High-Stakes Projects & Cockpit Mode**: Which critical projects must always allow Advisor review, Demo vs. Live preference, `/orbit` secondary screen, optional Antigravity quota and activity sync, and default language (`zh`/`en`)?
 
 ### Phase 2: Propose a Model-Capability Split & High-Bar Advisor Guardrails
 
@@ -35,6 +35,7 @@ Wait for the user's confirmation before editing files.
 Only after confirmation:
 
 1. Run `python3 -m tribody init` and write the agreed role labels, thresholds, and `routing.must_consult_projects` to `data/config.json`.
+   For confirmed Antigravity auto-sync, follow [the live setup and checks](../../../docs/AGENT_START.md). Never write sample readings into a live workspace.
 2. Render a tailored rule snippet from `templates/AGENTS_SNIPPET.template.md` for the user's workspace.
 3. Start the Cockpit (`bash scripts/start.sh` / `bash scripts/start.sh --demo`, or Windows `scripts\start.cmd` / `scripts\start-demo.cmd`) and run `python3 scripts/verify_setup.py`.
 4. **End with a concise 4-line reminder card**:

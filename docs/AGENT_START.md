@@ -35,6 +35,8 @@ Only after confirmation:
    python3 -m tribody init
    ```
 2. **Apply agreed role labels, thresholds, and `routing.must_consult_projects`** to `data/config.json`, setting `workflow_profile.interview_completed` to `true`.
+   - If the user chose Antigravity auto-sync, merge `collectors.antigravity.enabled: true` before starting Live Mode. Preserve their other settings. Use provider labels `Gemini` and `Claude` only for the corresponding Antigravity models. Keep standalone Claude Code distinct.
+   - After launch, check `GET /api/state` for both Antigravity status fields and actual sources. If unavailable, follow [the troubleshooting guide](TELEMETRY_API.md#antigravity). Never populate the live workspace with sample quotas or claim that a synthetic smoke test verified the account.
 3. **Generate tailored rules** from `templates/AGENTS_SNIPPET.template.md` (show where to place them; never overwrite existing global rules without permission).
 4. **Verify**:
    ```bash

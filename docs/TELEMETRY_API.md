@@ -2,6 +2,26 @@
 
 TriBody uses a vendor-neutral local HTTP API, CLI, and zero-permission JSON drop-in inbox so you can wire **any** agent, IDE hook, or custom quota script into the Web App Cockpit and 3D Orbital Visualizer.
 
+<a id="antigravity"></a>
+
+## Antigravity auto-sync / 自动采集
+
+**升级**　旧版用户可停止服务后用 `git pull --ff-only` 更新。用 ZIP 安装的用户请解压到新目录，需要沿用设置时把 `TRIBODY_HOME` 指向原有的 `data` 目录，保留旧目录。Windows 双击 `scripts\start.cmd` 启动实盘，在本机首页点一次「开启自动采集」。演示模式和局域网查看端没有开关。
+
+**排查**　先在启动监工台的同一账号下试 `agy usage --json`。若找不到命令，用 `where.exe agy`（Windows）或 `command -v agy`（macOS/Linux）确认路径。安装并登录支持 usage 的 Antigravity CLI，重启监工台。也可在启动前把环境变量 `TRIBODY_AGY_BIN` 设为可执行文件的绝对路径，Windows 需指向 `agy.exe`。仅有桌面应用未必能查询额度。无需向他人提供登录信息、原始 JSON 或聊天记录。
+
+**如何看**　角色提供方设为 Gemini 和 Claude，分别使用 Gemini 池和 Claude/GPT 共享池。星球显示正在运行且能确认模型的会话。模型尚未写入、版本不兼容或数据过期时，显示未知。短请求可能来不及显示。已接入模型的忙闲只看实际会话。旧任务仍在看板上，不会让星球一直亮着。派单连线与 Codex 采集器各有来源。关闭后恢复原有手动额度。只读本机索引、步号和模型标识，跳过对话内容。开启局域网访问后，同网访问者能看到额度和活跃数。
+
+### Upgrade and verify
+
+Stop the previous server. Update a clean Git checkout with `git pull --ff-only`, or extract the new ZIP separately and point `TRIBODY_HOME` at the original data directory to preserve settings. Start the live server, then choose **Enable auto-sync** on localhost. Demo and LAN viewers have no switch.
+
+- **Quota.** Run `agy usage --json` as the same OS user. Check `where.exe agy` on Windows or `command -v agy` elsewhere. Install and sign in to an Antigravity CLI with the usage command. Restart TriBody after changing PATH. An absolute executable path in `TRIBODY_AGY_BIN` overrides PATH (Windows requires an `.exe`). The desktop app alone may lack this command. Keep CLI output private.
+- **Scope.** Set the provider labels to Gemini and Claude for Antigravity accounts. Role names and positions can change. Standalone Claude Code is excluded. The minimum remaining fraction across 5h and weekly windows drives the ring, routing and advisor budget. Claude/GPT share a pool. No quota is inferred from session counts. Automatic readings take precedence for matched roles until disabled. Other roles retain their existing data.
+- **Privacy.** The server runs the signed-in CLI about once a minute and caches only normalized quota fields in `data/antigravity-usage.json`. A failed query, elapsed reset time or snapshot older than 150 seconds yields unknown. Manual entries in `quotas.json` are kept separate. The local activity reader only inspects SQLite run state, step and model metadata in `~/.gemini/antigravity` and `~/.gemini/antigravity-cli`. It skips message bodies. Active satellites are anonymous and transient. LAN viewers can see quota and counts.
+- **Limitations.** Session metadata is version-dependent. Only a fresh running record (within five minutes) with a model for the current turn lights up a model satellite. Short requests may end between polls or before metadata appears. An unknown model is counted separately. Open task cards remain on the board and cannot keep a tracked planet busy. Handoff arcs need an actual dispatch event. Neither a hook nor a daily manual update is required for Antigravity.
+- **Health.** Inspect `GET /api/state` on localhost. Look for `antigravity.quota_status`, `activity_status` and `unattributed`. A healthy integration reports `ok` for both and `source: agy_usage` on mapped nodes. The local UI changes `collectors.antigravity.enabled` via `POST /api/antigravity` with JSON `{"enabled":true}` and header `X-TriBody-Local: 1`. It defaults to false. The generic config endpoint cannot change this switch.
+
 ## Base URL & iPad / LAN Supervision
 
 - **Default (localhost only)**: `http://127.0.0.1:8765`
@@ -57,6 +77,8 @@ Supported event objects (single JSON object or JSON array):
 - `POST /api/demo/toggle` — Switch between synthetic Demo Mode and clean Live Mode (`{"enabled": true}`).
 
 ## CLI Equivalents
+
+These integration examples write to the selected workspace. Use a disposable `TRIBODY_HOME` for samples. They are optional for Antigravity auto-sync.
 
 ```bash
 # Evaluate dynamic routing (supports --priority critical for high-stakes projects & --hook for SessionStart injection)

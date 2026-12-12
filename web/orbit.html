@@ -78,14 +78,17 @@
         document.getElementById('sideRouting').innerHTML = `<span>${esc(lang === 'zh' ? r.summary_zh : r.summary_en)}</span>`;
         document.getElementById('sideQuotas').innerHTML = (latest.orbit?.nodes || []).map(n => {
           const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
+          const activity = i18n.activityLabel(n);
+          const pool = i18n.quotaPool(n);
           return `
             <article class="quota-card" style="--card-accent:${esc(n.color)};padding:12px 14px">
               <div class="quota-ring-layout">
                 ${ringHtml(n.remaining_pct, n.color, n.pressure)}
                 <div class="quota-details">
                   <div class="quota-name" style="margin-bottom:4px"><strong>${esc(n.name)}</strong><small>${esc(n.provider)}</small></div>
-                  <div class="empty-note" style="margin:0">${t('burnRate')}: <b>${burn}</b></div>
-                  <div class="empty-note" style="margin:2px 0 0">${t('satellites')}: <b>${n.concurrent || 0}</b></div>
+                  <div class="empty-note" style="margin:0">${t(activity ? 'agyActivity' : 'burnRate')}: <b>${activity || burn}</b></div>
+                  <div class="empty-note" style="margin:2px 0 0">${t('satellites')}: <b>${i18n.sessionCount(n)}</b></div>
+                  ${pool ? `<div class="empty-note">agy · ${esc(pool)} · ${esc(i18n.quotaWindow(n))}</div>` : ''}
                 </div>
               </div>
             </article>
@@ -108,7 +111,7 @@
           scene.offline();
         }
         if (!document.hidden) {
-          pollTimer = setTimeout(poll, 4000);
+          pollTimer = setTimeout(poll, latest?.antigravity?.enabled ? 2000 : 4000);
         }
       }
 

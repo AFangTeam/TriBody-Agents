@@ -11,6 +11,8 @@ When a user sends a short one-liner (e.g. *"帮我按照 TriBody-Agents 配置�
 3. **Configure, Launch & Verify**: Generate `data/config.json` and tailored rules, launch the Cockpit + 3D Orbit Web App, and run `python3 scripts/verify_setup.py`.
 4. **Concise Handoff Cheat Sheet (Mandatory Closing)**: End with a crisp 4-line summary telling the user: (a) what multi-agent tasks they can hand off now, (b) how to explicitly request Opus anytime when a task needs it (`--priority critical` or saying so in plain text), and (c) the verified local URLs.
 
+For Antigravity users, include the optional auto-sync choice in the existing interview. Follow the live checks in [docs/AGENT_START.md](docs/AGENT_START.md). Never seed example quota percentages or fake running sessions into a real workspace.
+
 ## Repository Boundaries
 
 - Runtime state lives in `data/` (or `$TRIBODY_HOME`) and is gitignored. Never commit personal logs, credentials, or local workspace paths.

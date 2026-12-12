@@ -108,11 +108,52 @@
     $('routingTier').textContent = (routing.tier || 'standard').replace(/_/g, ' ');
   }
 
+  function renderAntigravity() {
+    const ag = state.antigravity;
+    const row = $('agySync');
+    row.hidden = !!state.is_demo || !ag;
+    if (row.hidden) return;
+    const toggle = $('agyToggle');
+    toggle.hidden = !state.can_configure_antigravity || !!state.read_only_client;
+    toggle.textContent = t(ag.enabled ? 'agyDisable' : 'agyEnable');
+    toggle.setAttribute('aria-pressed', String(ag.enabled));
+    const message = $('agyStatus');
+    if (!ag.enabled) {
+      message.textContent = t(toggle.hidden ? 'agyLocal' : 'agyIntro');
+      return;
+    }
+    const quotaKey = {
+      ok: 'agyQuotaOk', pending: 'agyQuotaPending', partial: 'agyQuotaPartial',
+      missing_cli: 'agyMissing', timeout: 'agyTimeout', cli_error: 'agyCliError',
+      invalid_response: 'agyInvalid', unmapped: 'agyUnmapped',
+    }[ag.quota_status] || 'agyQuotaUnavailable';
+    const activityKey = {
+      ok: 'agyActivityOk', pending: 'agyActivityPending', partial: 'agyActivityPartial', unmapped: 'agyUnmapped',
+    }[ag.activity_status] || 'agyActivityUnavailable';
+    const parts = [t(quotaKey)];
+    if (activityKey !== quotaKey) parts.push(t(activityKey));
+    if (ag.unattributed > 0) parts.push(t('agyUnattributed').replace('{n}', ag.unattributed));
+    message.textContent = parts.join(' · ');
+  }
+
   function renderQuotas() {
     const nodes = state?.orbit?.nodes || [];
     const lang = i18n.getLang();
     const ro = !!state?.read_only_client;
+    const auto = state.antigravity?.enabled && !state.is_demo ? state.antigravity.roles || {} : {};
+    const roleSelect = $('quotaForm').elements.namedItem('role');
+    for (const option of roleSelect.options) option.disabled = !!auto[option.value];
+    if (!roleSelect.value || auto[roleSelect.value]) {
+      roleSelect.value = Array.from(roleSelect.options).find(o => !o.disabled)?.value || '';
+    }
+    $('popoverCalibrate').hidden = ro || !roleSelect.value;
+    $('quotaForm').querySelector('button[type=submit]').disabled = $('popoverCalibrate').hidden;
     $('quotaGrid').innerHTML = nodes.map(n => {
+      const activity = i18n.activityLabel(n);
+      const pool = i18n.quotaPool(n);
+      const windowLabel = i18n.quotaWindow(n);
+      const quotaSource = pool ? `agy · ${pool}` : auto[n.id] ? 'agy' : windowLabel;
+      const synced = n.synced_at && pool ? t('agyUpdated').replace('{time}', formatAgo(n.synced_at)) : '';
       const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
       const eta = typeof n.eta_minutes === 'number' ? (n.eta_minutes >= 60 ? `${(n.eta_minutes / 60).toFixed(1)}h` : `${n.eta_minutes}m`) : '—';
       const resetTxt = formatCountdown(n.resets_at);
@@ -131,16 +172,21 @@
             ${svgRing(n.remaining_pct, n.color, n.pressure)}
             <div class="quota-details">
               <div class="quota-stats">
-                <div>${t('burnRate')}<b>${burn}</b></div>
-                <div>${t('eta')}<b>${eta}</b></div>
+                ${activity ? `
+                  <div>${t('agyActivity')}<b data-activity="${esc(n.activity)}">${activity}</b></div>
+                  <div>${t('agyWindow')}<b>${esc(windowLabel)}</b></div>
+                ` : `
+                  <div>${t('burnRate')}<b>${burn}</b></div>
+                  <div>${t('eta')}<b>${eta}</b></div>
+                `}
                 <div>${t('resetIn')}<b>${esc(resetTxt)}</b></div>
-                <div>${t('satellites')}<b>${n.concurrent ?? 0}</b></div>
+                <div>${t('satellites')}<b>${i18n.sessionCount(n)}</b></div>
               </div>
             </div>
           </div>
           <div class="quota-foot">
-            <span>${esc(n.window || '—')}</span>
-            ${ro ? '' : `<button type="button" class="ghost" style="padding:3px 7px" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}
+            <span>${esc(quotaSource)}</span>
+            ${auto[n.id] ? `<span>${esc(synced)}</span>` : ro ? '' : `<button type="button" class="ghost" style="padding:3px 7px" data-edit-quota="${esc(n.id)}">${t('calibrateBtn')}</button>`}
           </div>
         </article>
       `;
@@ -177,7 +223,8 @@
         <div class="popover-ring-item">
           ${svgRing(n.remaining_pct, n.color, n.pressure)}
           <strong>${esc(n.name)}</strong>
-          <small>${esc(burn)}</small>
+          <small>${esc(i18n.activityLabel(n) || burn)}</small>
+          ${i18n.quotaPool(n) ? `<small>${esc(i18n.quotaPool(n))}</small>` : ''}
         </div>
       `;
     }).join('');
@@ -419,6 +466,7 @@
   function renderAll() {
     renderStatusBar();
     renderRouting();
+    renderAntigravity();
     renderQuotas();
     renderMenuBarPopover();
     renderDecisions();
@@ -552,7 +600,7 @@
       ['> Switch Theme (T)', () => $('themeBtn').click()],
       ['> Open iPad / LAN Supervision', () => openLanModal()],
       ['> Open Fullscreen 3D Orbit', () => window.open('/orbit', '_blank')],
-      ['> Calibrate Role Quota', () => $('quotaDialog').showModal()],
+      ...($('popoverCalibrate').hidden ? [] : [['> Calibrate Role Quota', () => $('quotaDialog').showModal()]]),
       ['> New Task (N)', () => $('newTaskDialog').showModal()],
     ];
     const tasks = (state?.tasks || []).map(tk => [`${tk.task_id} · ${tk.title}`, () => openTaskDetail(tk.task_id)]);
@@ -583,7 +631,7 @@
       orbitScene.offline();
     } finally {
       if (!document.hidden) {
-        pollTimer = setTimeout(refresh, 5000);
+        pollTimer = setTimeout(refresh, state?.antigravity?.enabled ? 2000 : 5000);
       }
     }
   }
@@ -623,6 +671,23 @@
     localStorage.setItem('tribody-theme', next);
   };
   $('refreshBtn').onclick = () => refresh();
+  $('agyToggle').onclick = async () => {
+    const toggle = $('agyToggle');
+    if (!state?.can_configure_antigravity || state.is_demo || state.read_only_client || toggle.disabled) return;
+    toggle.disabled = true;
+    try {
+      await api('/api/antigravity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TriBody-Local': '1' },
+        body: JSON.stringify({ enabled: !state.antigravity.enabled }),
+      });
+      await refresh();
+    } catch {
+      showToast(t('agyError'));
+    } finally {
+      toggle.disabled = false;
+    }
+  };
   $('demoToggle').onclick = async () => {
     try {
       await api('/api/demo/toggle', { method: 'POST', body: JSON.stringify({ enabled: !state?.is_demo }) });
@@ -697,7 +762,7 @@
     }
     const editQ = e.target.closest('[data-edit-quota]');
     if (editQ) {
-      $('quotaForm').role.value = editQ.dataset.editQuota;
+      $('quotaForm').elements.namedItem('role').value = editQ.dataset.editQuota;
       $('quotaDialog').showModal();
     }
   });

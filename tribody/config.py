@@ -76,6 +76,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         }
     },
     "collectors": {
+        "antigravity": {"enabled": False},
         "codex_sessions": {
             "enabled": False,
             "active_window_seconds": 600,
@@ -187,3 +188,11 @@ def ensure_initialized(data_dir: Path) -> Path:
         if not cfg_path.exists():
             save_config(data_dir, DEFAULT_CONFIG)
         return cfg_path
+
+
+def update_config(data_dir: Path, patch: dict[str, Any]) -> dict[str, Any]:
+    """Merge a partial settings form without resetting other local preferences."""
+    with _CONFIG_LOCK:
+        config = deep_merge(load_config(data_dir), patch)
+        save_config(data_dir, config)
+        return config

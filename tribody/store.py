@@ -103,6 +103,13 @@ class TriBodyStore:
         return load_config(self.data_dir)
 
     def get_quotas(self) -> dict[str, Any]:
+        return self.quota_snapshot(self.get_config())[0]
+
+    def quota_snapshot(self, config: dict) -> tuple[dict, dict]:
+        from .antigravity import usage_snapshot
+        return usage_snapshot(self.data_dir, config, self._manual_quotas())
+
+    def _manual_quotas(self) -> dict[str, Any]:
         with _LOCK:
             raw = _read_json(self.quotas_path, {})
             out: dict[str, Any] = {}
@@ -134,7 +141,7 @@ class TriBodyStore:
         if remaining_pct is not None and not (0.0 <= float(remaining_pct) <= 100.0):
             raise ValueError("remaining_pct must be between 0 and 100")
         with _LOCK:
-            data = self.get_quotas()
+            data = self._manual_quotas()
             if eta_minutes is None and remaining_pct is not None and burn_rate_pct_per_h and burn_rate_pct_per_h > 0:
                 eta_minutes = int(round((float(remaining_pct) / float(burn_rate_pct_per_h)) * 60))
             data[role] = {

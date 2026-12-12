@@ -359,6 +359,23 @@ a.nav-link:hover { color: var(--teal); border-color: var(--hairline-strong); }
   background: var(--surface-2);
 }
 
+/* Local Antigravity connection */
+.agy-sync:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin: -4px 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.agy-sync strong { color: var(--ink-1); }
+#agyStatus { flex: 1 1 300px; }
+#agyToggle { color: var(--teal); border-color: var(--hairline-strong); }
+#agyToggle[aria-pressed="true"] { color: var(--ink-2); border-color: var(--hairline); }
+#agyToggle:disabled { opacity: 0.6; cursor: wait; }
+
 /* SVG Circular Quota Rings */
 .quota-grid {
   display: grid;
@@ -448,7 +465,12 @@ a.nav-link:hover { color: var(--teal); border-color: var(--hairline-strong); }
   font-variant-numeric: tabular-nums;
   color: var(--ink-1);
 }
+.quota-stats [data-activity="running"] { color: var(--ok); }
+.quota-stats [data-activity="unknown"] { color: var(--ink-2); }
 .quota-foot {
+  min-height: 34px;
+  flex-wrap: wrap;
+  gap: 4px;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--hairline);
@@ -729,4 +751,9 @@ body.widget-mode { padding: 12px; min-height: 100svh; }
   .quota-grid, .cockpit-grid, .charts-grid, .roles-form-grid, .orbit-standalone-shell { grid-template-columns: 1fr; }
   .orbit-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .orbit-hint { display: none; }
+}
+
+@media (max-width: 600px) {
+  #agyToggle { margin-left: auto; }
+  #agyStatus { order: 1; flex-basis: 100%; }
 }
