@@ -2,16 +2,23 @@
 
 TriBody is a three-body multi-agent orchestration cockpit and 3D orbital telemetry visualizer.
 
-## Core Onboarding Rule: 4-Step Protocol
+## Three-step onboarding
 
-When a user sends a short one-liner (e.g. *"帮我按照 TriBody-Agents 配置三体多 Agent 系统"* or *"Set up TriBody Agents from https://github.com/AFangTeam/TriBody-Agents"*), **never ask them for a longer prompt and never write personal rules or overwrite `data/config.json` before interviewing them**. Follow [docs/AGENT_START.md](docs/AGENT_START.md) and [docs/WORKFLOW_INTERVIEW.md](docs/WORKFLOW_INTERVIEW.md) automatically:
+For a one-line setup request, follow [the guide](docs/AGENT_START.md) and
+[short interview](docs/WORKFLOW_INTERVIEW.md). Never request a longer prompt.
 
-1. **Interview First**: Ask about the user's own workflow, available models/tools, quota limits, approval boundaries, and high-stakes projects in one concise turn.
-2. **Propose a Capability-Based Split (High-Bar Advisor/Opus Guardrail)**: Present a concise role-allocation table (`Hub` / `Executor` / `Advisor`) showing what each model owns, what it must NOT do, and strict **high-bar gates** for the scarce Advisor (e.g., Claude Opus)—only `visual_or_tone`, `major_plan_fork`, and `rework_arbitration` via `<=3KB` text briefs, never routine coding or raw repo reading. Wait for user confirmation.
-3. **Configure, Launch & Verify**: Generate `data/config.json` and tailored rules, launch the Cockpit + 3D Orbit Web App, and run `python3 scripts/verify_setup.py`.
-4. **Concise Handoff Cheat Sheet (Mandatory Closing)**: End with a crisp 4-line summary telling the user: (a) what multi-agent tasks they can hand off now, (b) how to explicitly request Opus anytime when a task needs it (`--priority critical` or saying so in plain text), and (c) the verified local URLs.
+1. Run `python3 -m tribody probe --json` before writing. Never infer a plan from file presence.
+2. Ask once for Gemini and Codex tiers (Plus/Pro). Keep approval defaults.
+   Codex Pro automatically gets Astra 6.3. Only Plus chooses Sol (6.2, quota saver)
+   or Astra 6.3 (contract and visual/media checks).
+3. Run `python3 -m tribody configure` with the answers, generate workspace rules,
+   run `python3 scripts/verify_setup.py`, launch and check the live Cockpit.
+   Enable Antigravity sync only on opt-in. Close with four lines covering automatic
+   routing, explicit TriBody requests, Opus by stage or `--priority critical`, and verified URLs.
 
-For Antigravity users, include the optional auto-sync choice in the existing interview. Follow the live checks in [docs/AGENT_START.md](docs/AGENT_START.md). Never seed example quota percentages or fake running sessions into a real workspace.
+Gemini 4 Neon in Antigravity always handles user dialogue and verifies execution.
+Reserve Claude Opus for `visual_or_tone`, `major_plan_fork`, `rework_arbitration`
+via <=3KB text briefs. Never assign routine coding, debugging or raw repo reads.
 
 ## Repository Boundaries
 

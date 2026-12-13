@@ -18,6 +18,28 @@ _CONFIG_LOCK = threading.RLock()
 
 ROLE_IDS = ("hub", "executor", "advisor")
 
+EXECUTOR_PROFILES = {
+    "sol": {
+        "model": "GPT-6 Sol",
+        "interaction_mode": "micro_brief_62",
+        "default_effort": "high",
+        "reuse_rounds_limit": 4,
+        "rollout_mb_limit": 1.5,
+        "summary_en": "Sol (6.2 micro-brief style): single-axis <=2KB briefs, high effort, 4-round reuse limit; ideal for Codex Plus or tight quota.",
+        "summary_zh": "Sol（经典 6.2 碎单模式）：单轴 <=2KB 报文、high 档位、4 轮上限，适合 Codex Plus 或省额场景。"
+    },
+    "astra63": {
+        "model": "GPT-6.3 Astra",
+        "interaction_mode": "contract_loop_63",
+        "default_effort": "high",
+        "visual_loop_effort": "persistent",
+        "reuse_rounds_limit": 6,
+        "rollout_mb_limit": 3.0,
+        "summary_en": "Astra 6.3 (contract & visual-loop): Gemini 4 Neon locks intent/boundaries; <=2KB brief may link spec.md; 3D/UI/charts use capped persistent + view_image self-check; audio/video uses native frames+audio.",
+        "summary_zh": "Astra 6.3（合约闭环模式）：由 Gemini 4 Neon 锁死意图与禁区；<=2KB 报文可外链 spec.md；3D/UI/图表走限时 persistent + 强制看图自修；音视频直开原生帧与音轨理解。"
+    }
+}
+
 DEFAULT_CONFIG: dict[str, Any] = {
     "schema_version": 1,
     "project_name": "TriBody 三体 Agent 监工台",
@@ -32,6 +54,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "id": "hub",
             "name": "Hub",
             "provider": "Gemini",
+            "model": "Gemini 4 Neon",
             "role_en": "Coordinate & Verify",
             "role_zh": "中枢调度与验收",
             "color": "#3B82F6",
@@ -42,6 +65,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "id": "executor",
             "name": "Executor",
             "provider": "Codex",
+            "model": "GPT-6.3 Astra",
             "role_en": "Execute & Deliver",
             "role_zh": "主力执行与交付",
             "color": "#10A37F",
@@ -52,6 +76,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "id": "advisor",
             "name": "Advisor",
             "provider": "Claude",
+            "model": "Claude Opus",
             "role_en": "Consult on Gates",
             "role_zh": "关键关口顾问",
             "color": "#D97757",
@@ -60,6 +85,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         },
     },
     "routing": {
+        "executor_profile": "astra63",
         "hub_thin_threshold_pct": 30.0,
         "executor_recovery_threshold_pct": 20.0,
         "advisor_breaker_threshold_pct": 30.0,
@@ -95,6 +121,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         ],
     },
     "workflow_profile": {
+        "subscriptions": {"codex": "unknown", "gemini": "unknown"},
         "interview_completed": False,
         "primary_domain": "",
         "approval_boundaries": [
@@ -131,7 +158,7 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     return out
 
 
-def load_config(data_dir: Path) -> dict[str, Any]:
+def load_config(data_dir: Path, *, strict: bool = False) -> dict[str, Any]:
     with _CONFIG_LOCK:
         cfg_path = data_dir / "config.json"
         if not cfg_path.exists():
@@ -139,9 +166,11 @@ def load_config(data_dir: Path) -> dict[str, Any]:
         try:
             user_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
             if not isinstance(user_cfg, dict):
-                return copy.deepcopy(DEFAULT_CONFIG)
+                raise ValueError("Expected a JSON object")
             return deep_merge(DEFAULT_CONFIG, user_cfg)
         except (OSError, ValueError):
+            if strict:
+                raise
             return copy.deepcopy(DEFAULT_CONFIG)
 
 
@@ -190,9 +219,9 @@ def ensure_initialized(data_dir: Path) -> Path:
         return cfg_path
 
 
-def update_config(data_dir: Path, patch: dict[str, Any]) -> dict[str, Any]:
+def update_config(data_dir: Path, patch: dict[str, Any], *, strict: bool = False) -> dict[str, Any]:
     """Merge a partial settings form without resetting other local preferences."""
     with _CONFIG_LOCK:
-        config = deep_merge(load_config(data_dir), patch)
+        config = deep_merge(load_config(data_dir, strict=strict), patch)
         save_config(data_dir, config)
         return config

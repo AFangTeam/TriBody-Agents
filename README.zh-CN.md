@@ -9,8 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>两种排序恰好相反：最顺手的模型（Opus &gt; Gemini &gt; Codex）往往最稀缺，最能放开用的模型（Codex &gt; Gemini &gt; Opus）恰恰相反。</strong><br>
-  <strong>TriBody Agents</strong> 把 <strong>中枢拆单验收（Gemini / Antigravity）+ 执行啃重活（Codex）+ 高级顾问高门槛守关口（Claude Opus）</strong> 收进一个免系统权限网页监工台（PWA）与 3D 星盘，Mac / Windows / iPad 实时看清星球脉冲、派单光流与 Session 卫星。
+  <strong>TriBody Agents</strong> · 在 Antigravity 里与 Gemini 4 Neon 对话，把执行交给 Sol 或 Astra 6.3，关键决策请 Claude Opus 把关。网页监工台和 3D 星盘展示额度、派单与进度。
 </p>
 
 ---
@@ -22,35 +21,6 @@
 [在 YouTube 观看](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [在 B 站观看 · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [在小红书观看](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
 作者：阿方 EricFang。视频语言：中文。
-
----
-
-## 三体如何分工（Opus 高门槛防榨干）
-
-| 角色 | 典型模型 | 负责什么 | 明确不干什么 | 额度护栏 |
-|---|---|---|---|---|
-| **中枢（Hub）** | Gemini / Antigravity | 听懂大白话、先问清需求、拆单派活、跑测试验真、向你汇报 | 少啃跨文件大工程，不囤积大日志/原图 | `<30%` 自动切精简中枢 |
-| **执行（Executor）** | Codex | 跨文件编码、写-跑-修调试、数据处理、脚本与单测交付 | 需先拿清晰单轴任务单，不靠猜 | `<20%` 暂缓大派单转恢复 |
-| **高级顾问（Advisor）** | Claude Opus | **高门槛三关口**：① 审美/视觉定调 ② 高返工成本方案分叉 ③ 2 轮返工卡壳仲裁 | **严禁**写普通代码、翻大目录源码、跑常规调试，防止额度迅速榨干 | 仅收 `≤3KB` 纯文本简报；5h 限 3 次；`<30%` 熔断 |
-
-### 日常怎么用（3 句提醒）
-1. **日常小问题**：按各家特长直接找单个模型（写文案找中枢、单点改码找执行）。
-2. **复杂多步骤活**（跨文件开发、写-跑-修调试、数据分析/脚本、多步自动化）：交给三体走「**口喷需求 → 拆单 → 执行 → 验收**」。
-3. **随时点名请 Opus**：如果你很在意的任务过程中没触发 Opus，直接对 Agent 说 **「这项任务很重要，过程中请调用 Opus 把关」**（或 `--priority critical`），别让系统替你省过头。
-
----
-
-## 自动同步 Antigravity 额度和忙闲
-
-从 v0.5.0 起，**只需开启一次**。旧版示例里的手填额度、派单和投递箱都可以跳过。
-
-1. [下载并解压最新版](https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip)。在运行 Antigravity 的电脑上登录 `agy`，用 `agy usage --json` 确认能查到额度。
-2. 启动**实盘**。Windows 双击 `scripts\start.cmd`，macOS / Linux 运行 `bash scripts/start.sh`。首次使用需安装 Python 3.10+。
-3. 在[本机监工台](http://127.0.0.1:8765/)的额度环上方点 **开启自动采集**。首次查询需要几秒。以后启动实盘就会自动同步。
-
-每分钟查询 Gemini 和 **Claude/GPT 共享池**，额度环取 5 小时和周额度中余量较低的一项。星球依据本机正在运行的会话和当前模型亮起，结束后回到空闲，无需安装 hook。很短的请求可能在模型信息可读前结束。读不到时显示未知。
-
-此开关只接入 Antigravity。独立 Claude Code、Codex 额度和跨模型派单连线另有数据源。[升级、排查和隐私说明](docs/TELEMETRY_API.md#antigravity)
 
 ---
 
@@ -68,17 +38,52 @@
   ```
 
 <details>
-<summary>给 AI Agent 的自动执行协议（人类读者可跳过，Agent 请直接照此执行）</summary>
+<summary>给配置 Agent 的三步协议</summary>
 
-收到上述任意一句话时，不要让用户补充长提示词，直接按以下四步执行：
-1. **先读协议与访谈清单**：先阅读本仓库 `AGENTS.md`、`docs/AGENT_START.md` 与 `docs/WORKFLOW_INTERVIEW.md`（勿直接覆盖用户配置文件）。
-2. **开头先问用户工作流**：用 1 轮 5 个问题问清用户实际在用的模型/订阅、80% 日常任务、额度痛点、人工确认红线与重点项目。
-3. **按能力出方案 + Opus 高门槛护栏**：用简明分工表（`角色 | 模型 | 负责什么 | 明确不干什么 | 额度护栏`）给用户拍板；严格把 **Claude Opus / Advisor** 限制在「审美/视觉定调、高返工成本方案分叉、2 轮返工卡壳仲裁」三类高杠杆关口（`<=3KB` 纯文本简报、5h 限次、`<30%` 熔断），**严禁**将常规写代码、普通调试或翻大目录源码交给 Opus，防止快速榨干额度。
-4. **确认后落地、验活并给极简速查卡**：如用户使用 Antigravity 并同意自动采集，按引导协议验证真实数据源，禁止把示例值写入实盘。运行 `python3 -m tribody init`、写入定制 `data/config.json` 与规则片段、启动网页监工台并跑 `python3 scripts/verify_setup.py`；最后用 4 行速查卡简洁告知用户：① 现在可交给多 Agent 协同的任务类型；② 过程中没调到 Opus 时如何主动要求调用（例如「这项任务很重要，请调用 Opus 把关」或 `--priority critical`）；③ 本地与 3D 星盘访问地址；④ 一条可验证的起步命令。
+1. 先读 [AGENTS.md](AGENTS.md) 和[引导协议](docs/AGENT_START.md)，运行 `python3 -m tribody probe --json`。登录线索无法判断订阅。
+2. [一次问清](docs/WORKFLOW_INTERVIEW.md) Gemini 和 Codex 各是 Plus 还是 Pro。保留安全红线。Codex Pro 自动用 Astra，仅 Plus 选 Sol 或 Astra。
+3. 按回答运行 `python3 -m tribody configure`，生成工作区规则，运行 `python3 scripts/verify_setup.py` 并启动监工台。自动采集需主动开启。用上面三句用法和一行已验证的地址收尾。
+
+模式用于指导 Agent 派单。默认执行命令沿用本机 Codex 设置，实际模型和工具需另行核验。
 
 </details>
 
-配套文档：[引导安装协议](docs/AGENT_START.md) · [工作流访谈清单](docs/WORKFLOW_INTERVIEW.md) · [五大协同原则](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
+配套文档：[引导安装协议](docs/AGENT_START.md) · [订阅提问](docs/WORKFLOW_INTERVIEW.md) · [五大协同原则](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
+
+---
+
+## 怎么分工
+
+| 角色 | 模型 | 负责什么 |
+|---|---|---|
+| 中枢 | Gemini 4 Neon | 在 Antigravity 和你对话，定目标、禁区和审美，验收结果 |
+| 执行 | GPT-6 Sol 或 GPT-6.3 Astra | 跨文件改动、调试、数据处理和测试，遇到歧义交回中枢 |
+| 顾问 | Claude Opus | 只审视觉与语气、重大方案分叉、两轮返工后的争议。只收 ≤3KB 文字简报，不做常规开发或翻仓库 |
+
+**Codex Pro 自动选 Astra 6.3。Plus 才需二选一。**
+
+- **Sol 6.2 经典省额** 每次只做一件事，任务单 ≤2KB，最多复用 4 轮。
+- **Astra 6.3 合约闭环** 任务单可附规格文件。3D、界面和图表限时看图自修，视频结合原生画面和音轨检查，最多复用 6 轮。
+
+### 日常怎么用
+
+1. 配好规则后，直接在 Antigravity 把复杂任务交给 Gemini 4 Neon，它会自动按三体分工节省用量。
+2. 也可以直接告诉 Neo「用三体多 Agent 协作」。
+3. 需要 Opus 时，开头就说「关键阶段请调用 Opus」，或用 `--priority critical`。
+
+---
+
+## 自动同步 Antigravity 额度和忙闲
+
+从 v0.5.0 起，**只需开启一次**。旧版示例里的手填额度、派单和投递箱都可以跳过。
+
+1. [下载并解压最新版](https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip)。在运行 Antigravity 的电脑上登录 `agy`，用 `agy usage --json` 确认能查到额度。
+2. 启动**实盘**。Windows 双击 `scripts\start.cmd`，macOS / Linux 运行 `bash scripts/start.sh`。首次使用需安装 Python 3.10+。
+3. 在[本机监工台](http://127.0.0.1:8765/)的额度环上方点 **开启自动采集**。首次查询需要几秒。以后启动实盘就会自动同步。
+
+每分钟查询 Gemini 和 **Claude/GPT 共享池**，额度环取 5 小时和周额度中余量较低的一项。星球依据本机正在运行的会话和当前模型亮起，结束后回到空闲，无需安装 hook。很短的请求可能在模型信息可读前结束。读不到时显示未知。
+
+此开关只接入 Antigravity。独立 Claude Code、Codex 额度和跨模型派单连线另有数据源。[升级、排查和隐私说明](docs/TELEMETRY_API.md#antigravity)
 
 ---
 

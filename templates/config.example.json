@@ -12,6 +12,7 @@
       "id": "hub",
       "name": "Hub",
       "provider": "Gemini",
+      "model": "Gemini 4 Neon",
       "role_en": "Coordinate & Verify",
       "role_zh": "中枢调度与验收",
       "color": "#3B82F6",
@@ -22,6 +23,7 @@
       "id": "executor",
       "name": "Executor",
       "provider": "Codex",
+      "model": "GPT-6.3 Astra",
       "role_en": "Execute & Deliver",
       "role_zh": "主力执行与交付",
       "color": "#10A37F",
@@ -32,6 +34,7 @@
       "id": "advisor",
       "name": "Advisor",
       "provider": "Claude",
+      "model": "Claude Opus",
       "role_en": "Consult on Gates",
       "role_zh": "关键关口顾问",
       "color": "#D97757",
@@ -40,6 +43,7 @@
     }
   },
   "routing": {
+    "executor_profile": "astra63",
     "hub_thin_threshold_pct": 30.0,
     "executor_recovery_threshold_pct": 20.0,
     "advisor_breaker_threshold_pct": 30.0,
@@ -77,6 +81,7 @@
     ]
   },
   "workflow_profile": {
+    "subscriptions": {"codex": "unknown", "gemini": "unknown"},
     "interview_completed": false,
     "primary_domain": "",
     "approval_boundaries": [

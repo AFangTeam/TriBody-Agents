@@ -9,8 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>The two rankings are inverted: your sharpest models (Opus &gt; Gemini &gt; Codex) burn quota fastest, while your workhorse models (Codex &gt; Gemini &gt; Opus) are the opposite.</strong><br>
-  <strong>TriBody Agents</strong> pairs <strong>Hub coordination (Gemini / Antigravity) + heavy Executor delivery (Codex) + high-bar Advisor gates (Claude Opus)</strong> inside a zero-permission Web App (PWA) &amp; 3D Orbital HUD for Mac, Windows, and iPad.
+  <strong>TriBody Agents</strong> · Talk to Gemini 4 Neon in Antigravity. Delegate work to Sol or Astra 6.3 and reserve Claude Opus for key decisions. Track quotas, handoffs and progress in the web Cockpit and 3D Orbit.
 </p>
 
 > **Language note:** The Web App opens in Simplified Chinese. Click **EN** in the top bar (or open `/?lang=en`) to switch the entire Cockpit and 3D Orbit to English at any time.
@@ -24,35 +23,6 @@
 [Watch on YouTube](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [Watch on Bilibili · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [Watch on Xiaohongshu](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
 By AFang EricFang. Video language: Chinese.
-
----
-
-## How TriBody Splits Work (High-Bar Opus Guardrails)
-
-| Role | Typical Model | What It Owns | Explicitly Off-Limits | Quota Guardrail |
-|---|---|---|---|---|
-| **Hub** | Gemini / Antigravity | Understands plain language, interviews workflow, dispatches crisp briefs, verifies receipts | Avoids sprawling multi-file grinds and raw log/image hoarding | Shifts to thin-hub below `30%` |
-| **Executor** | Codex | Multi-file coding, write-run-fix loops, data scripts, builds & automated tests | Needs clear single-axis briefs—no guessing | Pauses heavy work below `20%` |
-| **Advisor** | Claude Opus | **High-bar 3 gates only**: (1) visual/tone direction, (2) high-rework architectural forks, (3) tie-breaker after 2 failed reworks | **Never** routine coding, browsing huge source trees, or normal debugging—prevents draining Opus quota | `<=3KB` plain-text briefs only; 3 gates / 5h; trips breaker below `30%` |
-
-### 3-Line Daily Cheat Sheet
-1. **Quick daily questions**: Ask the model that fits best directly (copy/framing to Hub, small code lookup to Executor).
-2. **Complex multi-step work** (cross-file features, debug loops, data/build pipelines): route through **TriBody** (`brief → dispatch → execute → verify`).
-3. **Call Opus on demand**: If a run hasn't invoked Opus on work you care deeply about, simply say **"This task is critical—consult Opus during the run"** (or use `--priority critical`).
-
----
-
-## Automatic Antigravity quotas and activity
-
-Since v0.5.0, **enable auto-sync once**. You can skip the sample quota commands, dispatches and JSON inbox.
-
-1. [Download and extract the latest ZIP](https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip). Sign in to the Antigravity CLI on the same computer and check that `agy usage --json` reports quota.
-2. Start **Live Mode** with `scripts\start.cmd` on Windows or `bash scripts/start.sh` on macOS and Linux. The server requires Python 3.10+.
-3. In the [local Cockpit](http://127.0.0.1:8765/?lang=en), select **Enable auto-sync** above the rings. The first reading takes a few seconds. TriBody remembers your choice across restarts.
-
-Every minute, TriBody checks Gemini and the **shared Claude/GPT pool**. Each ring shows the lower remaining percentage across the five-hour and weekly windows. Active sessions light up their model’s planet automatically. A short turn may finish before model metadata appears. Missing data stays unknown.
-
-This switch covers Antigravity. Standalone Claude Code, Codex quota and handoff arcs have separate sources. [Upgrade, troubleshooting and privacy](docs/TELEMETRY_API.md#antigravity)
 
 ---
 
@@ -70,17 +40,52 @@ No manual config needed—just copy one sentence to your Agent; every guardrail 
   ```
 
 <details>
-<summary>Auto-Execution Protocol for AI Agents (Skip if human; Agents follow strictly)</summary>
+<summary>Three-step protocol for setup agents</summary>
 
-When a user sends either one-liner above, never ask them to paste a longer prompt—execute these 4 steps automatically:
-1. **Read repo rules first**: Read `AGENTS.md`, `docs/AGENT_START.md`, and `docs/WORKFLOW_INTERVIEW.md` before modifying any user config.
-2. **Interview workflow first**: In one concise turn, ask the 5 questions in `docs/WORKFLOW_INTERVIEW.md` (available models/quotas, 80% daily work, biggest pain points, hard approval red lines, and critical projects).
-3. **Propose capability split + high-bar Opus guardrail**: Present a compact role table (`Role | Model | Owns | Explicitly Forbidden | Quota Guardrail`) for confirmation. Keep **Claude Opus / Advisor** strictly behind a high bar (`visual_or_tone`, `major_plan_fork`, `rework_arbitration`, `<=3KB` plain-text briefs, rolling 5h cap, `<30%` breaker)—**never** assign routine coding, normal debugging, or raw source browsing to Opus.
-4. **Apply, verify & close with a 4-line cheat sheet**: For users who opt in to Antigravity, verify live sources per the onboarding guide. Keep examples out of live storage. Run `python3 -m tribody init`, write the confirmed `data/config.json` and rule snippet, launch the Cockpit, run `python3 scripts/verify_setup.py`, and concisely remind the user: (1) which multi-agent tasks to hand off now, (2) how to proactively request Opus anytime (*"Consult Opus on this task"* or `--priority critical`), (3) local URLs (`/`, `/orbit`, `/widget`), and (4) one starter command.
+1. Read [AGENTS.md](AGENTS.md) and [the onboarding guide](docs/AGENT_START.md). Run `python3 -m tribody probe --json`. Sign-in hints cannot identify a plan.
+2. [Ask once](docs/WORKFLOW_INTERVIEW.md) for the Gemini and Codex tiers (Plus or Pro). Keep safety defaults. Select Astra automatically for Codex Pro. Offer Sol or Astra only for Plus.
+3. Run `python3 -m tribody configure` with the answers, generate workspace rules, run `python3 scripts/verify_setup.py` and launch the Cockpit. Sync is opt-in. Close with the three usage lines above and one line of verified URLs.
+
+Profiles guide agent dispatch. The default runner uses local Codex settings. Verify the actual model and tools separately.
 
 </details>
 
-Guides: [Onboarding Protocol](docs/AGENT_START.md) · [Workflow Interview](docs/WORKFLOW_INTERVIEW.md) · [Five Principles](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
+Guides: [Onboarding Protocol](docs/AGENT_START.md) · [Plan question](docs/WORKFLOW_INTERVIEW.md) · [Five Principles](docs/ARCHITECTURE.md) · [tribody-setup Skill](.agents/skills/tribody-setup/SKILL.md)
+
+---
+
+## How TriBody splits work
+
+| Role | Model | Responsibility |
+|---|---|---|
+| Hub | Gemini 4 Neon | Handles all user dialogue in Antigravity, sets scope and visual direction, verifies results |
+| Executor | GPT-6 Sol or GPT-6.3 Astra | Edits across files, debugs, processes data and tests. Returns ambiguous decisions to the Hub |
+| Advisor | Claude Opus | Reviews visual direction or tone, major plan forks and disputes after two revisions. Text briefs ≤3KB only. No routine coding or repository browsing |
+
+**Codex Pro gets Astra 6.3 automatically. Only Plus users choose.**
+
+- **Sol 6.2** saves quota with one goal per ≤2KB brief and up to four rounds per thread.
+- **Astra 6.3** works from a contract with an optional linked spec. It checks renders for 3D, UI and charts within a time limit and reviews video with native frames and audio. Reuse a thread for up to six rounds.
+
+### Daily use
+
+1. With the rules installed, give Gemini 4 Neon complex tasks in Antigravity for automatic, quota-aware TriBody routing.
+2. To invoke it explicitly, tell Neo “Use TriBody multi-agent collaboration.”
+3. Name the stage for Claude Opus review upfront or use `--priority critical`.
+
+---
+
+## Automatic Antigravity quotas and activity
+
+Since v0.5.0, **enable auto-sync once**. You can skip the sample quota commands, dispatches and JSON inbox.
+
+1. [Download and extract the latest ZIP](https://github.com/AFangTeam/TriBody-Agents/releases/latest/download/TriBody-Agents.zip). Sign in to the Antigravity CLI on the same computer and check that `agy usage --json` reports quota.
+2. Start **Live Mode** with `scripts\start.cmd` on Windows or `bash scripts/start.sh` on macOS and Linux. The server requires Python 3.10+.
+3. In the [local Cockpit](http://127.0.0.1:8765/?lang=en), select **Enable auto-sync** above the rings. The first reading takes a few seconds. TriBody remembers your choice across restarts.
+
+Every minute, TriBody checks Gemini and the **shared Claude/GPT pool**. Each ring shows the lower remaining percentage across the five-hour and weekly windows. Active sessions light up their model’s planet automatically. A short turn may finish before model metadata appears. Missing data stays unknown.
+
+This switch covers Antigravity. Standalone Claude Code, Codex quota and handoff arcs have separate sources. [Upgrade, troubleshooting and privacy](docs/TELEMETRY_API.md#antigravity)
 
 ---
 
@@ -120,7 +125,7 @@ Running multiple AI models side by side usually creates two headaches: burning s
 
 ## Manual Quickstart & Details
 
-Use the **one-line setup prompts** above to have your agent interview your workflow and configure TriBody for you—or launch manually below.
+Use the **one-line setup prompts** above to have your agent check your plans and configure TriBody for you—or launch manually below.
 
 ---
 

@@ -9,12 +9,57 @@ import time
 from pathlib import Path
 
 from .collectors import collect_local_sessions_metadata
-from .config import _configure_console_utf8, ensure_initialized, load_config, resolve_data_dir
+from .config import (
+    DEFAULT_CONFIG, EXECUTOR_PROFILES, _configure_console_utf8, ensure_initialized,
+    load_config, resolve_data_dir, update_config,
+)
+from .probe import probe_environment, recommend_executor_profile
 from .executor import dispatch_to_executor
 from .routing import evaluate_routing, reserve_advisor_gate
 from .server import run_server
 from .store import TriBodyStore
 from .verify import create_receipt, verify_receipt
+
+
+def _configure(args: argparse.Namespace) -> int:
+    decision = recommend_executor_profile(args.codex_tier, args.gemini_tier, args.executor_profile)
+    if decision["needs_choice"]:
+        prompt = "Choose --executor-profile sol (save quota) or astra63 (contract, 3D and media checks)."
+        print(json.dumps({"ok": False, **decision, "message": prompt}) if args.json else prompt)
+        return 2
+
+    profile = decision["executor_profile"]
+    models = {role: settings["model"] for role, settings in DEFAULT_CONFIG["roles"].items()}
+    models["executor"] = EXECUTOR_PROFILES[profile]["model"]
+    patch = {
+        "roles": {role: {"model": model} for role, model in models.items()},
+        "routing": {"executor_profile": profile},
+        "workflow_profile": {
+            "subscriptions": {"codex": args.codex_tier, "gemini": args.gemini_tier},
+            "interview_completed": True,
+        },
+    }
+    if args.enable_antigravity:
+        patch["collectors"] = {"antigravity": {"enabled": True}}
+    try:
+        update_config(resolve_data_dir(args.data_dir), patch, strict=True)
+    except (OSError, ValueError):
+        error = "Cannot read or update config.json. Check permissions and JSON format."
+        print(json.dumps({"ok": False, "error": error}) if args.json else error)
+        return 1
+
+    tips = [
+        "With the rules installed, give Gemini 4 Neon complex tasks in Antigravity for automatic TriBody routing.",
+        "Ask Neo explicitly: Use TriBody multi-agent collaboration.",
+        "Name the stage for Claude Opus review upfront or use --priority critical.",
+    ]
+    if args.json:
+        print(json.dumps({"ok": True, **decision, "models": models, "tips": tips}))
+    else:
+        print(f"Configured {profile} · {models['executor']}")
+        for index, tip in enumerate(tips, 1):
+            print(f"{index}. {tip}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,6 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--data-dir", default=None, help="Workspace data directory (default: $TRIBODY_HOME or ./data)")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    probe = sub.add_parser("probe", help="Check CLI availability and sign-in hints without writing")
+    probe.add_argument("--json", action="store_true")
+    configure = sub.add_parser("configure", help="Apply a subscription-based executor profile")
+    configure.add_argument("--codex-tier", choices=("plus", "pro"), required=True)
+    configure.add_argument("--gemini-tier", choices=("plus", "pro"), default="unknown")
+    configure.add_argument("--executor-profile", choices=tuple(EXECUTOR_PROFILES))
+    configure.add_argument("--enable-antigravity", action="store_true")
+    configure.add_argument("--json", action="store_true")
 
     p_init = sub.add_parser("init", help="Initialize an empty TriBody workspace")
     p_init.set_defaults(cmd="init")
@@ -116,6 +170,18 @@ def main(argv: list[str] | None = None) -> int:
     pv_ck.add_argument("receipt_path")
 
     args = parser.parse_args(argv)
+    if args.cmd == "probe":
+        result = probe_environment()
+        if args.json:
+            print(json.dumps(result))
+        else:
+            for name in ("gemini", "codex"):
+                print(name, " ".join(f"{key}={value}" for key, value in result[name].items()))
+            print("Ask the user for Gemini and Codex tiers (Plus or Pro).")
+        return 0
+    if args.cmd == "configure":
+        return _configure(args)
+
     data_dir = resolve_data_dir(args.data_dir)
 
     if args.cmd == "init":
