@@ -22,6 +22,8 @@
 
 [Watch on YouTube](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [Watch on Bilibili · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [Watch on Xiaohongshu](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
+[1:49 How the agents divide the work](https://www.youtube.com/watch?v=JwBqrKzmcXE&t=109s) · [2:49 Watch them in action](https://www.youtube.com/watch?v=JwBqrKzmcXE&t=169s) · [Related video · My agent team at 7:16](https://www.youtube.com/watch?v=lAsBtmaoCvA&t=436s)
+
 By AFang EricFang. Video language: Chinese.
 
 ---

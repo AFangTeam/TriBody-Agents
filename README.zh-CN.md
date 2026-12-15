@@ -20,6 +20,8 @@
 
 [在 YouTube 观看](https://www.youtube.com/watch?v=JwBqrKzmcXE) · [在 B 站观看 · 阿方EricFang](https://www.bilibili.com/video/BV1DCCqzSEJA/) · [在小红书观看](https://www.xiaohongshu.com/explore/6b195b4300000000130055fd)
 
+[1:49 三个 Agent 怎么分工](https://www.youtube.com/watch?v=JwBqrKzmcXE&t=109s) · [2:49 实战演示](https://www.youtube.com/watch?v=JwBqrKzmcXE&t=169s) · [相关视频 · 7:16 我的 Agent 团队](https://www.youtube.com/watch?v=lAsBtmaoCvA&t=436s)
+
 作者：阿方 EricFang。视频语言：中文。
 
 ---
