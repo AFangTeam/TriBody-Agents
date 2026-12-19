@@ -9,6 +9,7 @@
   const t = k => i18n.t(k);
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeColor = (v, fallback = '#3B82F6') => (/^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : fallback);
   const compact = n => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 }).format(n || 0);
 
   let state = null;
@@ -360,7 +361,7 @@
             <span>${esc(task.track)}</span>
             <span>${esc(stageLabel(task.stage))}</span>
             <span>${formatAgo(task.updated_at)}</span>
-            ${task.rework_count ? `<span>R${task.rework_count}</span>` : ''}
+            ${task.rework_count ? `<span>R${esc(task.rework_count)}</span>` : ''}
             ${task.receipt_verified === true ? '<span>SHA-256 ✓</span>' : ''}
           </div>
           ${task.notes ? `<p class="task-notes">${esc(task.notes)}</p>` : ''}
@@ -389,7 +390,7 @@
         <span>${esc(roles[task.owner]?.name || task.owner)}</span>
         <span>${esc(task.project)}</span>
         <span>${esc(task.track)}</span>
-        <span>${task.progress ?? 0}%</span>
+        <span>${esc(task.progress ?? 0)}%</span>
       </div>
       ${task.notes ? `<p style="font-size:13px;line-height:1.5;margin:0 0 12px">${esc(task.notes)}</p>` : ''}
       <h3 style="font-size:12px;color:var(--ink-3);margin:0 0 8px">${t('detailEvents')}</h3>
@@ -488,9 +489,9 @@
       const roles = state?.config?.roles || {};
       const ids = ['hub', 'executor', 'advisor'];
       const colors = {
-        hub: roles.hub?.color || '#3B82F6',
-        executor: roles.executor?.color || '#10A37F',
-        advisor: roles.advisor?.color || '#D97757',
+        hub: safeColor(roles.hub?.color, '#3B82F6'),
+        executor: safeColor(roles.executor?.color, '#10A37F'),
+        advisor: safeColor(roles.advisor?.color, '#D97757'),
       };
       const names = {
         hub: roles.hub?.name || 'Hub',

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import re
 import socket
 import threading
 import urllib.parse
@@ -19,6 +20,31 @@ from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
 from .routing import evaluate_routing, reserve_advisor_gate
 from .store import TriBodyStore, utc_now
+
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _sanitize_config_patch(body: dict[str, Any]) -> dict[str, Any]:
+    """Strip privileged local-execution/collector keys and validate UI color fields."""
+    cleaned = dict(body)
+    # Generic HTTP config writes must never alter local executor commands or opt into local collectors.
+    cleaned.pop("executors", None)
+    if "collectors" in cleaned:
+        if not isinstance(cleaned["collectors"], dict):
+            raise ValueError("collectors must be an object")
+        cleaned.pop("collectors", None)
+    if "roles" in cleaned:
+        if not isinstance(cleaned["roles"], dict):
+            raise ValueError("roles must be an object")
+        for role_id, role_patch in cleaned["roles"].items():
+            if not isinstance(role_patch, dict):
+                raise ValueError(f"roles.{role_id} must be an object")
+            for color_key in ("color", "accent"):
+                if color_key in role_patch:
+                    val = role_patch[color_key]
+                    if not isinstance(val, str) or not _HEX_COLOR_RE.fullmatch(val):
+                        raise ValueError(f"roles.{role_id}.{color_key} must be a #RRGGBB hex color")
+    return cleaned
 
 
 def discover_lan_ips() -> list[str]:
@@ -153,19 +179,54 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             ip = (self.client_address[0] or "").strip()
             return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
-        def _local_settings(self) -> bool:
-            if not self._is_loopback():
-                return False
-            host = self.headers.get("Host", "").lower()
+        def _allowed_local_hosts(self) -> set[str]:
             port = self.server.server_address[1]
             allowed = {f"{name}:{port}" for name in ("localhost", "127.0.0.1", "[::1]")}
             if port == 80:
                 allowed.update({"localhost", "127.0.0.1", "[::1]"})
-            return host in allowed and self.headers.get("Origin", "http://" + host) == "http://" + host
+            return allowed
+
+        def _local_settings(self) -> bool:
+            if not self._is_loopback():
+                return False
+            host = self.headers.get("Host", "").strip().lower()
+            allowed = self._allowed_local_hosts()
+            origin = self.headers.get("Origin")
+            if host not in allowed:
+                return False
+            return origin is None or origin.strip().lower() == f"http://{host}"
+
+        def _check_post_security(self) -> tuple[bool, int, str]:
+            """Block cross-site simple POSTs (CSRF) and localhost DNS rebinding."""
+            ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if ctype != "application/json":
+                return False, HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "json_content_type_required"
+
+            host = self.headers.get("Host", "").strip().lower()
+            if self._is_loopback() and host not in self._allowed_local_hosts():
+                return False, HTTPStatus.FORBIDDEN, "invalid_local_host"
+
+            fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if fetch_site and fetch_site not in ("same-origin", "none"):
+                return False, HTTPStatus.FORBIDDEN, "cross_site_forbidden"
+
+            origin = self.headers.get("Origin")
+            if origin is not None:
+                expected = f"http://{host}" if host else ""
+                if not expected or origin.strip().lower() != expected:
+                    return False, HTTPStatus.FORBIDDEN, "cross_origin_forbidden"
+
+            return True, HTTPStatus.OK, ""
+
+        def _send_security_headers(self) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
 
         def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
+            self._send_security_headers()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
@@ -189,6 +250,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 mime = "text/html; charset=utf-8"
             data = path.read_bytes()
             self.send_response(HTTPStatus.OK)
+            self._send_security_headers()
             self.send_header("Content-Type", mime or "application/octet-stream")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-cache")
@@ -196,7 +258,10 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(data)
 
         def _read_json_body(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                return {}
             if length <= 0 or length > 1_048_576:
                 return {}
             raw = self.rfile.read(length)
@@ -235,7 +300,11 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 self._send_json(app.remote_info())
                 return
             if path == "/api/tokens":
-                days = int(qs.get("days", ["7"])[0] or 7)
+                try:
+                    days = int(qs.get("days", ["7"])[0] or 7)
+                except ValueError:
+                    self._send_json({"ok": False, "error": "days must be an integer"}, HTTPStatus.BAD_REQUEST)
+                    return
                 self._send_json(app.tokens(days=days, force_demo=force_demo))
                 return
             if path == "/api/config":
@@ -278,6 +347,11 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 )
                 return
 
+            allowed_post, deny_status, deny_reason = self._check_post_security()
+            if not allowed_post:
+                self._send_json({"ok": False, "error": deny_reason}, deny_status)
+                return
+
             body = self._read_json_body()
             try:
                 if path == "/api/demo/toggle":
@@ -295,12 +369,8 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"ok": True, "enabled": body["enabled"]})
                     return
                 if path == "/api/config":
-                    # Generic config writes cannot opt a host into local AG data access.
-                    if "collectors" in body:
-                        if not isinstance(body["collectors"], dict):
-                            raise ValueError("collectors must be an object")
-                        body["collectors"].pop("antigravity", None)
-                    self._send_json({"ok": True, "config": app.configure(patch=body)})
+                    patch = _sanitize_config_patch(body)
+                    self._send_json({"ok": True, "config": app.configure(patch=patch)})
                     return
                 if path == "/api/quotas":
                     updated = app.store.set_quota(
@@ -341,9 +411,12 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"ok": True, "task": task})
                     return
                 if path == "/api/decisions":
+                    raw_options = body.get("options", [])
+                    if not isinstance(raw_options, list):
+                        raise ValueError("options must be a list")
                     dec = app.store.create_decision(
                         question=str(body.get("question", "")),
-                        options=list(body.get("options", [])),
+                        options=[str(o) for o in raw_options],
                         task_id=body.get("task_id"),
                         recommended=body.get("recommended"),
                     )
@@ -398,7 +471,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     )
                     self._send_json({"ok": True, "row": row})
                     return
-            except (ValueError, KeyError) as exc:
+            except (ValueError, KeyError, TypeError) as exc:
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
 
