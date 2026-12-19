@@ -87,10 +87,103 @@ def create_receipt(
     return receipt
 
 
-def _build_argv(cmd: str) -> list[str]:
+_PYTEST_DISALLOWED_FLAGS = {
+    "-c",
+    "-o",
+    "-p",
+    "--override-ini",
+    "--confcutdir",
+    "--rootdir",
+    "--import-mode",
+    "--basetemp",
+}
+
+
+def _split_cmd(cmd: str) -> list[str]:
     argv = shlex.split(cmd, posix=(os.name != "nt"))
     if os.name == "nt":
         argv = [part[1:-1] if len(part) >= 2 and part[0] == part[-1] and part[0] in "\"'" else part for part in argv]
+    return argv
+
+
+def _has_unsafe_path_arg(arg: str) -> bool:
+    if arg.startswith("-"):
+        return False
+    norm = arg.replace("\\", "/")
+    parts = [p for p in norm.split("/") if p]
+    if ".." in parts:
+        return True
+    if os.path.isabs(arg) or re.match(r"^[A-Za-z]:", arg):
+        return True
+    return False
+
+
+def _is_python_invoker(raw_argv: list[str]) -> int:
+    """Return index of the first argument after python/python3/py -3, or 0 if not a python invoker."""
+    if not raw_argv:
+        return 0
+    name = ntpath.basename(raw_argv[0]).lower()
+    if name in ("py", "py.exe") and raw_argv[1:2] == ["-3"]:
+        return 2
+    if re.fullmatch(r"python(?:[0-9]+(?:\.[0-9]+)*)?(?:\.exe)?", name):
+        return 1
+    return 0
+
+
+def _is_allowed_command(cmd: str, workspace: Path, allowed_prefixes: tuple[str, ...]) -> bool:
+    try:
+        raw_argv = _split_cmd(cmd)
+    except ValueError:
+        return False
+    if not raw_argv:
+        return False
+
+    if allowed_prefixes != DEFAULT_ALLOWED_PREFIXES:
+        for prefix in allowed_prefixes:
+            try:
+                p_argv = _split_cmd(prefix)
+            except ValueError:
+                continue
+            if p_argv and raw_argv[:len(p_argv)] == p_argv:
+                return True
+        return False
+
+    # 1) python/python3/py -3 -m unittest ...
+    py_idx = _is_python_invoker(raw_argv)
+    if py_idx:
+        rest = raw_argv[py_idx:]
+        if len(rest) >= 2 and rest[0] == "-m" and rest[1] == "unittest":
+            return all(not _has_unsafe_path_arg(arg) for arg in rest[2:])
+        # 2) python/python3/py -3 scripts/verify*.py ...
+        if rest:
+            script_arg = rest[0]
+            if not _has_unsafe_path_arg(script_arg):
+                scripts_root = (workspace / "scripts").resolve()
+                candidate = (workspace / script_arg).resolve()
+                if (
+                    candidate.is_relative_to(scripts_root)
+                    and candidate.name.startswith("verify")
+                    and candidate.suffix.lower() == ".py"
+                    and all(not _has_unsafe_path_arg(arg) for arg in rest[1:])
+                ):
+                    return True
+        return False
+
+    # 3) exact pytest binary (blocks pytest_evil, config/plugin injection, and path traversal)
+    if ntpath.basename(raw_argv[0]).lower() in ("pytest", "pytest.exe"):
+        for arg in raw_argv[1:]:
+            flag = arg.split("=", 1)[0]
+            if flag in _PYTEST_DISALLOWED_FLAGS:
+                return False
+            if _has_unsafe_path_arg(arg):
+                return False
+        return True
+
+    return False
+
+
+def _build_argv(cmd: str) -> list[str]:
+    argv = _split_cmd(cmd)
     if argv:
         name = ntpath.basename(argv[0]).lower()
         if name in ("py", "py.exe") and argv[1:2] == ["-3"]:
@@ -113,22 +206,31 @@ def verify_receipt(
     results: list[dict[str, Any]] = []
     all_passed = hash_matches_before
     for cmd in receipt.get("commands", []):
-        if not any(cmd.strip().startswith(prefix) for prefix in allowed_prefixes):
+        if not isinstance(cmd, str) or not _is_allowed_command(cmd, workspace, allowed_prefixes):
             results.append({"command": cmd, "ok": False, "error": "command not in verification allowlist"})
             all_passed = False
             continue
         env = dict(os.environ)
         env["PYTHONUTF8"] = "1"
-        proc = subprocess.run(
-            _build_argv(cmd),
-            cwd=str(workspace),
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_seconds,
-        )
+        try:
+            proc = subprocess.run(
+                _build_argv(cmd),
+                cwd=str(workspace),
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired:
+            all_passed = False
+            results.append({"command": cmd, "ok": False, "error": f"command timed out after {timeout_seconds}s"})
+            continue
+        except OSError as exc:
+            all_passed = False
+            results.append({"command": cmd, "ok": False, "error": f"command execution failed: {exc}"})
+            continue
         ok = proc.returncode == 0
         all_passed = all_passed and ok
         results.append({

@@ -14,6 +14,7 @@ from .config import ROLE_IDS, _atomic_write_json, ensure_initialized, load_confi
 _LOCK = threading.RLock()
 
 VALID_STAGES = ("intake", "plan", "execute", "review", "done")
+VALID_TASK_STATUSES = ("in_progress", "review", "done", "blocked")
 STAGE_DEFAULT_PROGRESS = {
     "intake": 15,
     "plan": 32,
@@ -214,6 +215,25 @@ class TriBodyStore:
             return task
 
     def update_task(self, task_id: str, **updates: Any) -> dict[str, Any]:
+        if updates.get("owner") is not None and updates["owner"] not in ROLE_IDS:
+            raise ValueError(f"owner must be one of {ROLE_IDS}")
+        if updates.get("stage") is not None and updates["stage"] not in VALID_STAGES:
+            raise ValueError(f"stage must be one of {VALID_STAGES}")
+        if updates.get("status") is not None and updates["status"] not in VALID_TASK_STATUSES:
+            raise ValueError(f"status must be one of {VALID_TASK_STATUSES}")
+        if updates.get("progress") is not None:
+            if isinstance(updates["progress"], bool):
+                raise ValueError("progress must be an integer between 0 and 100")
+            updates["progress"] = max(0, min(100, int(updates["progress"])))
+        if updates.get("rework_count") is not None:
+            if isinstance(updates["rework_count"], bool):
+                raise ValueError("rework_count must be a non-negative integer")
+            rework_val = int(updates["rework_count"])
+            if rework_val < 0:
+                raise ValueError("rework_count must be a non-negative integer")
+            updates["rework_count"] = rework_val
+        if updates.get("receipt_verified") is not None and not isinstance(updates["receipt_verified"], bool):
+            raise ValueError("receipt_verified must be a boolean")
         with _LOCK:
             tasks = self.get_tasks()
             for task in tasks:
