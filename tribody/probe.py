@@ -41,7 +41,8 @@ def probe_environment() -> dict:
             "remaining_pct": usage["quotas"].get("gemini", {}).get("remaining_pct"),
         },
         "codex": {
-            "cli_found": bool(shutil.which("codex")) or _MAC_CODEX.is_file(),
+            "cli_found": bool(shutil.which("codex")),
+            "bundled_cli_hint": _MAC_CODEX.is_file(),
             "signed_in_hint": (codex / "auth.json").is_file() or config.is_file(),
             "configured_model": _configured_model(config),
         },

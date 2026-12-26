@@ -11,6 +11,12 @@ debugging or raw repository reads.
 Run `python3 -m tribody probe --json`. Report missing tools briefly. A Codex
 sign-in hint only means a file exists. Gemini sign-in means usage was observed.
 Neither indicates a subscription. Never request credentials or invent quotas.
+`codex.cli_found` means the default `codex` launcher resolves on PATH.
+`bundled_cli_hint` only indicates an app-bundled candidate exists, not that it
+can be launched. If only that hint is present, verify a supported CLI launcher
+or configure its verified executable path in the workspace's
+`executors.codex.command` before attempting real dispatch. Do not alter global
+PATH or silently switch executables.
 
 ## 2. Ask once
 

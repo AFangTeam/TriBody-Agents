@@ -1,8 +1,9 @@
 # 更新日志 / Changelog
 
-## [Unreleased] — 0.6.0
+## v0.6.0 — 2026-12-26
 
 - Add read-only `probe` and one-command `configure`. Codex Pro selects Astra 6.3 automatically. Plus users choose Sol 6.2 or Astra.
+- Distinguish a PATH-resolved Codex launcher from a bundled-app hint; do not report the latter as default dispatch readiness.
 - Expose the executor profile and bilingual guidance in routing results while retaining existing summaries. Add a [model upgrade checklist](docs/MODEL_UPGRADE_PLAYBOOK.md).
 - 引导缩为一次订阅提问。Gemini 4 Neon 负责对话和验收，Sol 负责省额碎单，Astra 支持按合约检查视觉与视听结果，Opus 只审关键决策。
 

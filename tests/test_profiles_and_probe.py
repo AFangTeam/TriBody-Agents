@@ -44,15 +44,28 @@ class ProfileTests(unittest.TestCase):
         original = Path.open
         with patch("tribody.probe.fetch_agy_usage", return_value=usage), \
              patch("tribody.probe.shutil.which", return_value="private"), \
+             patch("tribody.probe._MAC_CODEX", self.home / "absent-bundled"), \
              patch.object(Path, "home", return_value=self.home), \
              patch.object(Path, "open", autospec=True, side_effect=original) as opened:
             result = probe_environment()
             self.assertEqual([call.args[0] for call in opened.call_args_list], [config])
         self.assertEqual(result, {
             "gemini": {"cli_found": True, "signed_in": True, "remaining_pct": 0.0},
-            "codex": {"cli_found": True, "signed_in_hint": True, "configured_model": "gpt-6.3"},
+            "codex": {"cli_found": True, "bundled_cli_hint": False, "signed_in_hint": True, "configured_model": "gpt-6.3"},
             "detected_tier_guess": {"ask_user_plus_or_pro": True},
         })
+
+    def test_bundled_only_is_not_default_dispatch_ready(self):
+        bundled = self.home / "bundled-codex"
+        bundled.touch()
+        usage = {"status": "missing_cli", "quotas": {}}
+        with patch("tribody.probe.fetch_agy_usage", return_value=usage), \
+             patch("tribody.probe.shutil.which", return_value=None), \
+             patch("tribody.probe._MAC_CODEX", bundled), \
+             patch.object(Path, "home", return_value=self.home):
+            result = probe_environment()["codex"]
+        self.assertFalse(result["cli_found"])
+        self.assertTrue(result["bundled_cli_hint"])
 
     def test_probe_read_only(self):
         folder = self.home / ".codex"
