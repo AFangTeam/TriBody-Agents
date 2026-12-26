@@ -16,6 +16,10 @@ Keep each dispatch focused on **one main goal** (at most 3 tightly coupled sub-i
 - **Human visual / taste check (if applicable)**:
   - [ ] Items to inspect visually rather than auto-reworking in loops
 
+- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
+- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
+- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.
+
 ## 4. Verified Evidence (Optional — No Unverified Guesses)
 - Observed error message, exact `file:line`, or command output.
 - Do not speculate on root causes you have not observed.

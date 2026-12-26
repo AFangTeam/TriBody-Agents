@@ -46,6 +46,7 @@ def dispatch_to_executor(
     timeout: int | None = None,
     task_id: str | None = None,
     verify_commands: list[str] | None = None,
+    policy: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Build or run a configured Executor command without shell=True or credential forwarding.
 
@@ -186,8 +187,9 @@ def dispatch_to_executor(
             commands=verify_commands,
             summary=f"Auto-receipt for {run_id}",
             output_path=receipt_path,
+            **(policy or {}),
         )
-        verification = verify_receipt(receipt_path)
+        verification = verify_receipt(receipt_path, data_dir=store.data_dir)
         receipt_hash = receipt["snapshot_hash"]
         passed = verification["verdict"] == "PASS"
         states.append("verified" if passed else "verification_failed")

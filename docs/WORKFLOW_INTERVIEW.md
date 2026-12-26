@@ -15,3 +15,9 @@
 Always talk through Gemini 4 Neon in Antigravity. It sets intent and verifies
 Sol or Astra work. Claude Opus only reviews `visual_or_tone`, `major_plan_fork`
 and `rework_arbitration` via <=3KB text briefs. Keep routine work and raw repositories out.
+
+## After setup, apply these rules without adding interview questions
+
+- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
+- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
+- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.

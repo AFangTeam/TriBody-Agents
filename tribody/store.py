@@ -294,18 +294,25 @@ class TriBodyStore:
         label: str,
         status: str = "running",
         task_id: str | None = None,
+        rotation_reason: str | None = None,
     ) -> dict[str, Any]:
         if role not in ROLE_IDS:
             raise ValueError(f"role must be one of {ROLE_IDS}")
         with _LOCK:
             sessions = self.get_sessions()
             now = utc_now()
+            extra = {}
+            if rotation_reason is not None:
+                if rotation_reason not in ("context", "quota", "handoff", "manual"):
+                    raise ValueError("Invalid rotation_reason")
+                extra["rotation_reason"] = rotation_reason
             for row in sessions:
                 if row.get("session_id") == session_id:
-                    row.update(role=role, label=label, status=status, task_id=task_id, updated_at=now)
+                    row.update(role=role, label=label, status=status, task_id=task_id, updated_at=now, **extra)
                     _atomic_write_json(self.sessions_path, sessions)
                     return row
             row = {
+                **extra,
                 "session_id": session_id,
                 "role": role,
                 "label": label,

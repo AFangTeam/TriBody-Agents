@@ -129,13 +129,13 @@ class TriBodyCoreTests(unittest.TestCase):
             commands=["python3 -m unittest discover -s ."],
             output_path=receipt_path,
         )
-        verdict = verify_receipt(receipt_path)
+        verdict = verify_receipt(receipt_path, data_dir=self.data_dir)
         self.assertEqual(verdict["verdict"], "PASS")
         self.assertTrue(verdict["hash_matches_before"])
         self.assertTrue(verdict["clean_tree_after"])
 
         (ws / "test_ok.py").write_text("# modified\n", encoding="utf-8")
-        verdict2 = verify_receipt(receipt_path)
+        verdict2 = verify_receipt(receipt_path, data_dir=self.data_dir)
         self.assertEqual(verdict2["verdict"], "FAIL")
         self.assertFalse(verdict2["hash_matches_before"])
 
@@ -324,7 +324,7 @@ if (-not $failed) { throw "Empty stubs must fail" }
         (ws / 'test_ok.py').write_text('import unittest\nclass T(unittest.TestCase):\n def test_ok(self): pass\n', encoding='utf-8')
         receipt = self.data_dir / 'receipt.json'
         create_receipt(ws, 'T-PY', ['py -3 -m unittest discover'], output_path=receipt)
-        self.assertEqual(verify_receipt(receipt)['verdict'], 'PASS')
+        self.assertEqual(verify_receipt(receipt, data_dir=self.data_dir)['verdict'], 'PASS')
 
     def test_powershell_wrapper_and_batch_launchers(self) -> None:
         from tribody.config import save_config

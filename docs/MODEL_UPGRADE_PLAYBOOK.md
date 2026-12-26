@@ -17,3 +17,9 @@ git status --short
 For a confirmed Codex Plus user, apply a tested profile in one command, e.g.
 `python3 -m tribody configure --codex-tier plus --gemini-tier pro --executor-profile astra63`.
 Use the user's actual tiers. Check the saved profile and regenerate workspace rules.
+
+## Repeat the contract tests before changing models
+
+- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
+- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
+- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.

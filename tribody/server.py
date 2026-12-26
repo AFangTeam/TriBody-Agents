@@ -358,6 +358,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     return
                 if path == "/api/sessions":
                     sess = app.store.upsert_session(
+                        rotation_reason=body.get("rotation_reason"),
                         session_id=str(body.get("session_id", "")),
                         role=str(body.get("role", "executor")),
                         label=str(body.get("label", "")),

@@ -25,3 +25,9 @@ via <=3KB text briefs. Never assign routine coding, debugging or raw repo reads.
 - Runtime state lives in `data/` (or `$TRIBODY_HOME`) and is gitignored. Never commit personal logs, credentials, or local workspace paths.
 - Keep synthetic demo data (`--demo`) clearly separated from live telemetry. Never present demo numbers as live measurements.
 - Run `python3 -m unittest discover -s tests`, `python3 scripts/verify_setup.py`, and `python3 scripts/privacy_audit.py` before pushing changes.
+
+## Dispatch and acceptance
+
+- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
+- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
+- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.

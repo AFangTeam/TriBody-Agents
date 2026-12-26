@@ -182,6 +182,11 @@ bash scripts/start.sh
 
 ---
 
+## 验收合约
+
+在[任务书](templates/TASK_BRIEF.md)里写明不可退化的不变量（Protected Invariants）和至少一个反例（Counterexample）。例如，缩小响应体会丢失必填字段时，停下并上报冲突，保留原接口承诺。
+高风险或发版变更需标记 `--high-risk` 或 `--release`，并由独立审查者只读复核。机器检查通过后，只有与任务和当前快照绑定的 PASS 才能通过[验收](docs/ARCHITECTURE.md#receipt-reviews)。
+
 ## 验证实盘
 
 开启后检查额度卡片下方的 `agy` 来源和同步时间。下次用 Antigravity 跑一个多步骤任务时，观察对应模型的星球从运行中回到空闲。终端运行 `python3 -m tribody status` 可以查看按同一份额度计算的路由建议。

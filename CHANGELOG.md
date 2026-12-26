@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## v0.7.0 — 2026-12-26
+
+- Track six verification outcomes per task and snapshot without rewriting legacy totals or lowering sampling rates.
+- Require independent, snapshot-bound review for high-risk and release receipts. Reject reused request IDs across tasks, snapshots or verdicts.
+- Add protected invariants and counterexamples to dispatch briefs and optional session rotation reasons to telemetry.
+
 ## v0.6.0 — 2026-12-26
 
 - Add read-only `probe` and one-command `configure`. Codex Pro selects Astra 6.3 automatically. Plus users choose Sol 6.2 or Astra.

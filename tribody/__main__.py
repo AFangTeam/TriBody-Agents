@@ -164,12 +164,22 @@ def main(argv: list[str] | None = None) -> int:
     pv_mk.add_argument("--workspace", required=True)
     pv_mk.add_argument("--task-id", required=True)
     pv_mk.add_argument("--out", required=True)
-    pv_mk.add_argument("--command", action="append", default=[])
+    pv_mk.add_argument("--command", action="append", default=[],
+                       help="Repeat for each machine check. Required to pass mandatory review.")
     pv_mk.add_argument("--summary", default="")
     pv_ck = ver_sub.add_parser("check")
     pv_ck.add_argument("receipt_path")
 
+    for command in (pv_mk, pv_ck, p_disp):
+        command.add_argument("--high-risk", action="store_true")
+        command.add_argument("--release", action="store_true")
+        command.add_argument("--l1", action="store_true")
+        command.add_argument("--sample", action="store_true")
+    pv_ck.add_argument("--review", type=Path)
+    pv_ck.add_argument("--task-id")
+
     args = parser.parse_args(argv)
+    policy = {key: True for key in ("high_risk", "release", "l1", "sample") if getattr(args, key, False)}
     if args.cmd == "probe":
         result = probe_environment()
         if args.json:
@@ -270,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
                 timeout=args.timeout,
                 task_id=args.task_id,
                 verify_commands=args.verify_cmd or None,
+                policy=policy,
             )
             print(json.dumps(out, indent=2, ensure_ascii=False))
             return 0 if out.get("ok") else 1
@@ -329,10 +340,12 @@ def main(argv: list[str] | None = None) -> int:
                 commands=args.command,
                 summary=args.summary,
                 output_path=Path(args.out),
+                **policy,
             )
             print(json.dumps(out, indent=2, ensure_ascii=False))
             return 0
-        out = verify_receipt(Path(args.receipt_path))
+        out = verify_receipt(Path(args.receipt_path), data_dir=data_dir, review_path=args.review,
+                             task_id=args.task_id, **policy)
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0 if out.get("verdict") == "PASS" else 1
 

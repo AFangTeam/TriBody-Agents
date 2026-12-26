@@ -32,6 +32,10 @@ to Neo for multi-agent collaboration. Read `python3 -m tribody status --json`.
 - Never treat "command exited" as verified; run deterministic checks via `python3 -m tribody verify`.
 - Stop after **3 rework rounds** on the same task to do a root-cause retrospective with the user.
 
+- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
+- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
+- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.
+
 ## Human Approval Boundaries
 Always pause and ask the user before:
 {{USER_APPROVAL_BOUNDARIES}}

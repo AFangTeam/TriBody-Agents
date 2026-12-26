@@ -184,6 +184,11 @@ Open in your browser (append `?lang=en` for English immediately):
 
 ---
 
+## Verification contracts
+
+In the [task brief](templates/TASK_BRIEF.md), list **Protected Invariants** and a **Counterexample**. If a smaller response would drop a required field, stop and report the conflict.
+High-risk and release changes require an independent read-only `review`. Mark them with `--high-risk` or `--release`. Only a PASS bound to the task and current snapshot can close the [verification gate](docs/ARCHITECTURE.md#receipt-reviews).
+
 ## Verify Live Mode
 
 Check for the `agy` source and last sync time below the rings. During your next multi-step Antigravity task, watch the corresponding planet switch to running and back to idle. Run `python3 -m tribody status --lang en` to see routing based on the same quota snapshot.
