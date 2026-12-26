@@ -1,33 +1,18 @@
-# Single-Axis Task Brief Template
+# Single-Axis Task Brief
 
-Keep each dispatch focused on **one main goal** (at most 3 tightly coupled sub-items) and under ~2 KB.
+## 1. Request and scope
+Quote the request, name one goal and list exclusions. Keep the brief under 2 KB.
 
-## 1. Verbatim User Request
-> Paste the user's exact words without reinterpreting away critical constraints.
+## 2. Protected Invariants and Counterexample
+List thresholds, required fields and gates. Give one regression case.
+If a change would omit a required field, stop and report the conflict.
 
-## 2. Intent & Non-Goals
-- **Goal**: What problem this task solves.
-- **Non-goals (do NOT touch)**: Files, behaviors, or refactors explicitly out of scope.
+## 3. Execution and checks
+Specify the profile, commands, expected outputs and any human checks.
+For persistent visual work, set a timeout and log inspections and fixes.
 
-## 3. Acceptance Criteria
-- **Machine-verifiable checks**:
-  - [ ] Exact command(s) that must pass (e.g., `python3 -m unittest discover -s tests`)
-  - [ ] Expected files/outputs or API responses
-- **Human visual / taste check (if applicable)**:
-  - [ ] Items to inspect visually rather than auto-reworking in loops
-
-- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
-- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
-- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.
-
-## 4. Verified Evidence (Optional — No Unverified Guesses)
-- Observed error message, exact `file:line`, or command output.
-- Do not speculate on root causes you have not observed.
-
-## Execution contract (fill only applicable fields)
-
-- Profile: Sol 6.2 (single-axis, high) or Astra 6.3 (high, optional relative link to `spec.md`).
-- Hub decisions: approved visual reference, intent, exclusions and trade-offs. Return unresolved choices to Gemini 4 Neon.
-- Astra 3D/UI/charts: hard `persistent` timeout ___ seconds (required before starting). Stop at expiry and report remaining issues.
-- Render and inspect via `view_image`. Record defects, fixes and final recheck in `iteration_log.md`.
-- Media: inspect native frames + audio together, report timestamps and any missing evidence.
+## 4. Evidence and review
+Report observed results and unresolved decisions. Mark high-risk or release
+work with `--high-risk` or `--release`. After machine checks, an independent
+read-only reviewer supplies `--review` JSON with `verdict` set to `PASS`
+and the exact receipt `task_id` and current `snapshot_hash`.

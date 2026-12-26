@@ -55,9 +55,3 @@ Close in four short lines in the user's language:
 2. To request it explicitly, tell Neo “Use TriBody multi-agent collaboration.”
 3. Name the stage for Claude Opus upfront or use `--priority critical`.
 4. Give the selected profile, verification result and only the URLs checked.
-
-## Dispatch and acceptance
-
-- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
-- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
-- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.

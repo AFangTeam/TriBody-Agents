@@ -29,12 +29,8 @@ to Neo for multi-agent collaboration. Read `python3 -m tribody status --json`.
 - **User Override (Don't Over-Save)**: If an important task hasn't invoked `{{ADVISOR_MODEL}}` and the user asks for it (or the project is listed in `routing.must_consult_projects`), run `python3 -m tribody status --priority critical` / `gate --override` and consult Advisor with a `<= 3 KB` brief.
 
 ## Verification & Rework Limits
-- Never treat "command exited" as verified; run deterministic checks via `python3 -m tribody verify`.
-- Stop after **3 rework rounds** on the same task to do a root-cause retrospective with the user.
-
-- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
-- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
-- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.
+- Run `python3 -m tribody verify` and require independent review for high-risk or release work.
+- After **3 rework rounds**, stop and review root causes with the user, prioritizing simplification and lightweight context (复盘坚持减法优先，保持上下文轻便).
 
 ## Human Approval Boundaries
 Always pause and ask the user before:

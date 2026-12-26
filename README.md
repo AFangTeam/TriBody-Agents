@@ -184,10 +184,7 @@ Open in your browser (append `?lang=en` for English immediately):
 
 ---
 
-## Verification contracts
-
-In the [task brief](templates/TASK_BRIEF.md), list **Protected Invariants** and a **Counterexample**. If a smaller response would drop a required field, stop and report the conflict.
-High-risk and release changes require an independent read-only `review`. Mark them with `--high-risk` or `--release`. Only a PASS bound to the task and current snapshot can close the [verification gate](docs/ARCHITECTURE.md#receipt-reviews).
+Use the [task brief](templates/TASK_BRIEF.md) to define checks and require an independent PASS for the current task and snapshot on high-risk or release work.
 
 ## Verify Live Mode
 

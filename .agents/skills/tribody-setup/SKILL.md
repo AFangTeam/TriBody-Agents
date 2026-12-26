@@ -22,9 +22,3 @@ For a one-line setup request, follow [the guide](../../../docs/AGENT_START.md) a
 Gemini 4 Neon in Antigravity always handles user dialogue and verifies execution.
 Reserve Claude Opus for `visual_or_tone`, `major_plan_fork`, `rework_arbitration`
 via <=3KB text briefs. Never assign routine coding, debugging or raw repo reads.
-
-## Dispatch and acceptance
-
-- **Protected Invariants** — List verified thresholds, API guarantees and gates that must survive this change.
-- **Counterexample** — Give at least one regression case. If a smaller response would omit a required field, stop and report the conflict. Never silently weaken the contract.
-- Mark high-risk or release work with `--high-risk` or `--release`. Require an independent read-only `review` after machine checks. Keep the task in review until PASS matches the task and current snapshot.

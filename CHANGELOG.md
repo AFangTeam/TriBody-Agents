@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## v0.8.0 — 2026-12-26
+
+- Remove random sampling, shared locks and audit counters. Verification now depends only on the receipt, source and requested review.
+- Require machine checks and a PASS with matching `task_id` and `snapshot_hash` for protected work or explicit reviews.
+- Consolidate dispatch guidance in a four-part task brief and keep session rotation reasons optional.
+
 ## v0.7.0 — 2026-12-26
 
 - Track six verification outcomes per task and snapshot without rewriting legacy totals or lowering sampling rates.

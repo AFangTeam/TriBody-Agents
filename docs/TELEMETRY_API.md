@@ -113,9 +113,3 @@ python3 -m tribody gate --event-id gate-001 --gate visual_or_tone --reason "Appr
 python3 -m tribody verify create --workspace . --task-id T-01 --out data/receipt-T01.json --command "python3 -m unittest discover -s tests"
 python3 -m tribody verify check data/receipt-T01.json
 ```
-
-### Session rotation
-
-`POST /api/sessions` accepts an optional `rotation_reason` code (`context`, `quota`,
-`handoff`, or `manual`). Omission preserves any existing reason. Keep private
-handoff text out of this field.
