@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import threading
 import uuid
 from pathlib import Path
@@ -13,6 +14,7 @@ from .config import ROLE_IDS, _atomic_write_json, ensure_initialized, load_confi
 
 _LOCK = threading.RLock()
 
+VALID_TASK_STATUSES = ("in_progress", "review", "done", "blocked")
 VALID_STAGES = ("intake", "plan", "execute", "review", "done")
 STAGE_DEFAULT_PROGRESS = {
     "intake": 15,
@@ -62,6 +64,34 @@ def _read_jsonl(path: Path, limit: int | None = None) -> list[dict[str, Any]]:
     if limit is not None and limit > 0:
         return rows[-limit:]
     return rows
+
+
+def _parse_strict_int(value, field, *, min_value=None, max_value=None, clamp=False) -> int:
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{field} must be an integer")
+    if min_value is not None and value < min_value:
+        if not clamp:
+            raise ValueError(f"{field} must be at least {min_value}")
+        return min_value
+    if max_value is not None and value > max_value:
+        if not clamp:
+            raise ValueError(f"{field} must be at most {max_value}")
+        return max_value
+    return value
+
+
+def _validate_task_fields(fields: dict[str, Any]) -> None:
+    for key, choices in (("owner", ROLE_IDS), ("stage", VALID_STAGES), ("status", VALID_TASK_STATUSES)):
+        if fields.get(key) is not None and fields[key] not in choices:
+            raise ValueError(f"{key} must be one of {choices}")
+    if fields.get("progress") is not None:
+        fields["progress"] = _parse_strict_int(fields["progress"], "progress", min_value=0, max_value=100, clamp=True)
+    if fields.get("rework_count") is not None:
+        fields["rework_count"] = _parse_strict_int(fields["rework_count"], "rework_count", min_value=0)
+    if fields.get("receipt_verified") is not None and not isinstance(fields["receipt_verified"], bool):
+        raise ValueError("receipt_verified must be a boolean")
 
 
 class TriBodyStore:
@@ -177,19 +207,21 @@ class TriBodyStore:
         track: str = "track2",
         status: str = "in_progress",
         stage: str | None = None,
-        progress: int | None = None,
+        progress: int | str | None = None,
+        rework_count: int | str | None = None,
+        receipt_verified: bool | None = None,
     ) -> dict[str, Any]:
         if owner not in ROLE_IDS:
             raise ValueError(f"owner must be one of {ROLE_IDS}")
         title = title.strip()
         if not title:
             raise ValueError("title is required")
-        resolved_stage = stage if stage in VALID_STAGES else ("done" if status == "done" else ("review" if status == "review" else "execute"))
-        resolved_progress = (
-            max(0, min(100, int(progress)))
-            if progress is not None
-            else STAGE_DEFAULT_PROGRESS.get(resolved_stage, 50)
-        )
+        status = "in_progress" if status is None else status
+        fields = dict(stage=stage, status=status, progress=progress,
+                      rework_count=rework_count, receipt_verified=receipt_verified)
+        _validate_task_fields(fields)
+        resolved_stage = stage or (status if status in ("done", "review") else "execute")
+        resolved_progress = fields["progress"] if progress is not None else STAGE_DEFAULT_PROGRESS[resolved_stage]
         now = utc_now()
         with _LOCK:
             tasks = self.get_tasks()
@@ -203,8 +235,8 @@ class TriBodyStore:
                 "stage": resolved_stage,
                 "progress": resolved_progress,
                 "notes": notes.strip(),
-                "rework_count": 0,
-                "receipt_verified": None,
+                "rework_count": fields["rework_count"] or 0,
+                "receipt_verified": receipt_verified,
                 "events": [{"at": now, "detail": f"Created on {track} ({owner})"}],
                 "created_at": now,
                 "updated_at": now,
@@ -214,6 +246,7 @@ class TriBodyStore:
             return task
 
     def update_task(self, task_id: str, **updates: Any) -> dict[str, Any]:
+        _validate_task_fields(updates)
         with _LOCK:
             tasks = self.get_tasks()
             for task in tasks:

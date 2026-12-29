@@ -21,6 +21,7 @@
     advisor: { id: 'advisor', name: 'Advisor', provider: 'Claude', role_en: 'Consult on Gates', role_zh: '关键关口顾问', color: '#D97757', accent: '#FFB547', radius: 0.34, at: [0, 1.24, -0.10] },
   };
 
+  const safeColor = (v, fallback = '#3B82F6') => (/^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : fallback);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const bezier = (a, c, b) => t => {
     const u = 1 - t;
@@ -1080,8 +1081,8 @@
               models[node.id].provider = node.provider ?? models[node.id].provider;
               models[node.id].role_en = node.role_en || models[node.id].role_en;
               models[node.id].role_zh = node.role_zh || models[node.id].role_zh;
-              models[node.id].color = node.color || models[node.id].color;
-              models[node.id].accent = node.accent || models[node.id].accent;
+              models[node.id].color = safeColor(node.color, models[node.id].color);
+              models[node.id].accent = safeColor(node.accent, models[node.id].accent);
             }
           }
           renderLabels();

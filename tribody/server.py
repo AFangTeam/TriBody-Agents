@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import re
 import socket
 import threading
 import urllib.parse
@@ -19,6 +20,32 @@ from .demo import build_demo_snapshot, build_demo_tokens
 from .orbit import project_orbit
 from .routing import evaluate_routing, reserve_advisor_gate
 from .store import TriBodyStore, utc_now
+
+
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _sanitize_config_patch(body: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    cleaned = body.copy()
+    ignored_keys: list[str] = []
+    if "collectors" in cleaned and not isinstance(cleaned["collectors"], dict):
+        raise ValueError("collectors must be an object")
+    for key in ("executors", "collectors"):
+        if key in cleaned:
+            cleaned.pop(key)
+            ignored_keys.append(key)
+    roles = cleaned.get("roles", {})
+    if not isinstance(roles, dict):
+        raise ValueError("roles must be an object")
+    for role_id, role_patch in roles.items():
+        if not isinstance(role_patch, dict):
+            raise ValueError(f"roles.{role_id} must be an object")
+        for color_key in ("color", "accent"):
+            if color_key in role_patch:
+                val = role_patch[color_key]
+                if not isinstance(val, str) or not _HEX_COLOR_RE.fullmatch(val):
+                    raise ValueError(f"roles.{role_id}.{color_key} must be a #RRGGBB hex color")
+    return cleaned, sorted(ignored_keys)
 
 
 def discover_lan_ips() -> list[str]:
@@ -153,15 +180,54 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             ip = (self.client_address[0] or "").strip()
             return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
-        def _local_settings(self) -> bool:
-            if not self._is_loopback():
-                return False
-            host = self.headers.get("Host", "").lower()
+        def _allowed_local_hosts(self) -> set[str]:
             port = self.server.server_address[1]
             allowed = {f"{name}:{port}" for name in ("localhost", "127.0.0.1", "[::1]")}
             if port == 80:
                 allowed.update({"localhost", "127.0.0.1", "[::1]"})
-            return host in allowed and self.headers.get("Origin", "http://" + host) == "http://" + host
+            return allowed
+
+        def _local_settings(self) -> bool:
+            host = self.headers.get("Host", "").strip().lower()
+            origin = self.headers.get("Origin", "").strip().lower()
+            return (self._is_loopback() and host in self._allowed_local_hosts()
+                    and origin in ("", f"http://{host}", f"https://{host}"))
+
+        def _check_post_security(self) -> tuple[bool, int, str]:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return False, HTTPStatus.BAD_REQUEST, "invalid_content_length"
+            if length > 1_048_576:
+                self.close_connection = True
+            content_type = self.headers.get("Content-Type")
+            if length > 0 or content_type is not None:
+                if (content_type or "").split(";", 1)[0].strip().lower() != "application/json":
+                    return False, HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "json_content_type_required"
+            host = self.headers.get("Host", "").strip().lower()
+            if self._is_loopback() and host not in self._allowed_local_hosts():
+                return False, HTTPStatus.FORBIDDEN, "invalid_local_host"
+            if self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):
+                return False, HTTPStatus.FORBIDDEN, "cross_site_forbidden"
+            if "Origin" in self.headers:
+                origin = self.headers["Origin"].strip().lower()
+                if origin not in (f"http://{host}", f"https://{host}"):
+                    return False, HTTPStatus.FORBIDDEN, "cross_origin_forbidden"
+            return True, HTTPStatus.OK, ""
+
+        def _send_security_headers(self, allow_same_origin_frame: bool = False) -> None:
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            if allow_same_origin_frame:
+                self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+            else:
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+
+        def end_headers(self) -> None:
+            self._send_security_headers(getattr(self, "_allow_frame", False))
+            self._allow_frame = False
+            super().end_headers()
 
         def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -172,7 +238,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(body)
 
-        def _send_file(self, path: Path) -> None:
+        def _send_file(self, path: Path, *, allow_frame: bool = False) -> None:
             if not path.exists() or not path.is_file():
                 self._send_json({"error": "not_found"}, HTTPStatus.NOT_FOUND)
                 return
@@ -188,6 +254,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             elif path.suffix == ".html":
                 mime = "text/html; charset=utf-8"
             data = path.read_bytes()
+            self._allow_frame = allow_frame
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", mime or "application/octet-stream")
             self.send_header("Content-Length", str(len(data)))
@@ -196,7 +263,10 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(data)
 
         def _read_json_body(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return {}
             if length <= 0 or length > 1_048_576:
                 return {}
             raw = self.rfile.read(length)
@@ -235,7 +305,11 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 self._send_json(app.remote_info())
                 return
             if path == "/api/tokens":
-                days = int(qs.get("days", ["7"])[0] or 7)
+                try:
+                    days = int(urllib.parse.parse_qs(parsed.query, keep_blank_values=True).get("days", ["7"])[0])
+                except ValueError:
+                    self._send_json({"ok": False, "error": "days must be an integer"}, HTTPStatus.BAD_REQUEST)
+                    return
                 self._send_json(app.tokens(days=days, force_demo=force_demo))
                 return
             if path == "/api/config":
@@ -256,7 +330,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 "/favicon.ico": "favicon.svg",
             }
             if path in routes:
-                self._send_file(app.web_dir / routes[path])
+                self._send_file(app.web_dir / routes[path], allow_frame=path in ("/embed/orbit", "/orbit", "/widget"))
                 return
 
             candidate = (app.web_dir / path.lstrip("/")).resolve()
@@ -270,8 +344,16 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
 
+            # Unread bodies must never become another request on this connection.
+            allowed, status, error = self._check_post_security()
+            if not allowed:
+                self.close_connection = True
+                self._send_json({"ok": False, "error": error}, status)
+                return
+
             # Optional read-only LAN supervision guard: remote devices (e.g., iPad) can monitor freely
             if app.read_only_lan and not self._is_loopback():
+                self.close_connection = True
                 self._send_json(
                     {"ok": False, "error": "read_only_lan_supervision"},
                     HTTPStatus.FORBIDDEN,
@@ -295,12 +377,11 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"ok": True, "enabled": body["enabled"]})
                     return
                 if path == "/api/config":
-                    # Generic config writes cannot opt a host into local AG data access.
-                    if "collectors" in body:
-                        if not isinstance(body["collectors"], dict):
-                            raise ValueError("collectors must be an object")
-                        body["collectors"].pop("antigravity", None)
-                    self._send_json({"ok": True, "config": app.configure(patch=body)})
+                    patch, ignored_keys = _sanitize_config_patch(body)
+                    response = {"ok": True, "config": app.configure(patch=patch)}
+                    if ignored_keys:
+                        response["ignored_keys"] = ignored_keys
+                    self._send_json(response)
                     return
                 if path == "/api/quotas":
                     updated = app.store.set_quota(
@@ -324,6 +405,8 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                         status=str(body.get("status", "in_progress")),
                         stage=body.get("stage"),
                         progress=body.get("progress"),
+                        rework_count=body.get("rework_count"),
+                        receipt_verified=body.get("receipt_verified"),
                     )
                     self._send_json({"ok": True, "task": task}, HTTPStatus.CREATED)
                     return
@@ -341,9 +424,12 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"ok": True, "task": task})
                     return
                 if path == "/api/decisions":
+                    raw_options = body.get("options", [])
+                    if not isinstance(raw_options, list):
+                        raise ValueError("options must be a list")
                     dec = app.store.create_decision(
                         question=str(body.get("question", "")),
-                        options=list(body.get("options", [])),
+                        options=raw_options,
                         task_id=body.get("task_id"),
                         recommended=body.get("recommended"),
                     )
@@ -399,7 +485,7 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     )
                     self._send_json({"ok": True, "row": row})
                     return
-            except (ValueError, KeyError) as exc:
+            except (ValueError, KeyError, TypeError) as exc:
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
 

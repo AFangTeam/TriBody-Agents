@@ -114,6 +114,43 @@ def _build_argv(cmd: str) -> list[str]:
     return argv
 
 
+def _has_unsafe_path(arg: str) -> bool:
+    return (arg.startswith(("/", "\\")) or bool(re.match(r"^[A-Za-z]:", arg))
+            or ".." in re.split(r"[/\\]", arg))
+
+
+def _validate_command_args(argv: list[str], workspace: Path, cmd: str,
+                           allowed_prefixes: tuple[str, ...]) -> bool:
+    if allowed_prefixes != DEFAULT_ALLOWED_PREFIXES:
+        return True
+    rest = argv[1:]
+    if ntpath.basename(argv[0]).lower() in ("pytest", "pytest.exe"):
+        blocked = {"--override-ini", "--confcutdir", "--rootdir", "--import-mode", "--basetemp"}
+        for arg in rest:
+            if arg.startswith(("-o", "-p", "-c")) or arg.partition("=")[0] in blocked:
+                return False
+    elif rest[:2] == ["-m", "unittest"]:
+        rest = rest[2:]
+        for arg in rest:
+            if arg.startswith(("-s", "-t")) and _has_unsafe_path(arg[2:]):
+                return False
+    else:
+        if not rest or _has_unsafe_path(rest[0]):
+            return False
+        try:
+            scripts_root = (workspace / "scripts").resolve()
+            candidate = (workspace / rest[0]).resolve()
+            if not (scripts_root.is_relative_to(workspace.resolve())
+                    and candidate.is_relative_to(scripts_root)
+                    and candidate.name.startswith("verify") and candidate.suffix.lower() == ".py"):
+                return False
+        except (OSError, RuntimeError, ValueError):
+            return False
+        rest = rest[1:]
+    return all(not _has_unsafe_path(arg) and not _has_unsafe_path(arg.partition("=")[2])
+               for arg in rest)
+
+
 def verify_receipt(
     receipt_path: Path,
     allowed_prefixes: tuple[str, ...] = DEFAULT_ALLOWED_PREFIXES,
@@ -148,22 +185,29 @@ def verify_receipt(
             or (prefix.endswith(" scripts/verify") and
                 re.fullmatch(re.escape(prefix) + r"[\w-]*\.py(?: .*)?", cmd.strip()))
             for prefix in allowed_prefixes
-        ):
+        ) or not _validate_command_args(argv, workspace, cmd, allowed_prefixes):
             results.append({"command": cmd, "ok": False, "error": "command not in verification allowlist"})
             all_passed = False
             continue
         env = dict(os.environ)
         env["PYTHONUTF8"] = "1"
-        proc = subprocess.run(
-            argv,
-            cwd=str(workspace),
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_seconds,
-        )
+        try:
+            proc = subprocess.run(
+                argv,
+                cwd=str(workspace),
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout_seconds,
+            )
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            error = (f"command timed out after {timeout_seconds}s" if isinstance(exc, subprocess.TimeoutExpired)
+                     else f"command execution failed: {exc}")
+            results.append({"command": cmd, "ok": False, "error": error})
+            all_passed = False
+            continue
         ok = proc.returncode == 0
         all_passed = all_passed and ok
         results.append({

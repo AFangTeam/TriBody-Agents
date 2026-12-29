@@ -8,6 +8,7 @@
   const i18n = window.TriBodyI18n;
   const t = k => i18n.t(k);
   const $ = id => document.getElementById(id);
+  const safeColor = (v, fallback = '#3B82F6') => (/^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : fallback);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const compact = n => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 }).format(n || 0);
 
@@ -159,7 +160,7 @@
       const resetTxt = formatCountdown(n.resets_at);
       const pKey = { normal: 'pressureNormal', warning: 'pressureWarning', critical: 'pressureCritical' }[n.pressure] || 'pressureUnknown';
       return `
-        <article class="quota-card" style="--card-accent:${esc(n.color)}">
+        <article class="quota-card" style="--card-accent:${safeColor(n.color)}">
           <div class="quota-head">
             <div class="quota-name">
               <span class="role-orb"></span>
@@ -169,7 +170,7 @@
             <span class="pressure-tag" data-pressure="${esc(n.pressure)}">${t(pKey)}</span>
           </div>
           <div class="quota-ring-layout">
-            ${svgRing(n.remaining_pct, n.color, n.pressure)}
+            ${svgRing(n.remaining_pct, safeColor(n.color), n.pressure)}
             <div class="quota-details">
               <div class="quota-stats">
                 ${activity ? `
@@ -203,7 +204,7 @@
     // Compact 3-dot pill in the topbar
     $('menuBarSummary').innerHTML = nodes.map(n => {
       const pct = typeof n.remaining_pct === 'number' ? `${Math.round(n.remaining_pct)}%` : '—';
-      return `<span class="menubar-mini-dot"><i style="background:${esc(n.color)}"></i>${pct}</span>`;
+      return `<span class="menubar-mini-dot"><i style="background:${safeColor(n.color)}"></i>${pct}</span>`;
     }).join('');
 
     // Popover header
@@ -221,7 +222,7 @@
       const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : formatCountdown(n.resets_at);
       return `
         <div class="popover-ring-item">
-          ${svgRing(n.remaining_pct, n.color, n.pressure)}
+          ${svgRing(n.remaining_pct, safeColor(n.color), n.pressure)}
           <strong>${esc(n.name)}</strong>
           <small>${esc(i18n.activityLabel(n) || burn)}</small>
           ${i18n.quotaPool(n) ? `<small>${esc(i18n.quotaPool(n))}</small>` : ''}
@@ -249,7 +250,7 @@
     // Active running tasks with charge-bar background
     $('popoverTasks').innerHTML = running.length
       ? running.slice(0, 5).map(tk => {
-          const color = roles[tk.owner]?.color || '#22d3ee';
+          const color = safeColor(roles[tk.owner]?.color, '#22d3ee');
           const pct = Math.max(8, Math.min(100, Number(tk.progress) || 50));
           return `
             <button type="button" class="popover-task-row" style="--row-color:${esc(color)}" data-inspect-task="${esc(tk.task_id)}">
@@ -340,7 +341,7 @@
 
     $('tasksList').innerHTML = tasks.map(task => {
       const rInfo = roles[task.owner] || {};
-      const color = rInfo.color || '#22d3ee';
+      const color = safeColor(rInfo.color, '#22d3ee');
       const pct = Math.max(0, Math.min(100, Number(task.progress) || 50));
       const canMutate = !ro && !state.is_demo && task.status !== 'done';
       return `
@@ -360,7 +361,7 @@
             <span>${esc(task.track)}</span>
             <span>${esc(stageLabel(task.stage))}</span>
             <span>${formatAgo(task.updated_at)}</span>
-            ${task.rework_count ? `<span>R${task.rework_count}</span>` : ''}
+            ${task.rework_count ? `<span>R${esc(task.rework_count)}</span>` : ''}
             ${task.receipt_verified === true ? '<span>SHA-256 ✓</span>' : ''}
           </div>
           ${task.notes ? `<p class="task-notes">${esc(task.notes)}</p>` : ''}
@@ -389,7 +390,7 @@
         <span>${esc(roles[task.owner]?.name || task.owner)}</span>
         <span>${esc(task.project)}</span>
         <span>${esc(task.track)}</span>
-        <span>${task.progress ?? 0}%</span>
+        <span>${esc(task.progress ?? 0)}%</span>
       </div>
       ${task.notes ? `<p style="font-size:13px;line-height:1.5;margin:0 0 12px">${esc(task.notes)}</p>` : ''}
       <h3 style="font-size:12px;color:var(--ink-3);margin:0 0 8px">${t('detailEvents')}</h3>
@@ -438,7 +439,7 @@
       return `
         <div class="role-edit-card">
           <div class="quota-name">
-            <span class="role-orb" style="background:${esc(r.color || '#3B82F6')}"></span>
+            <span class="role-orb" style="background:${esc(safeColor(r.color, '#3B82F6'))}"></span>
             <strong>${id.toUpperCase()}</strong>
           </div>
           <label>${t('fieldName')}<input name="${id}_name" value="${esc(r.name || id)}"></label>
@@ -488,9 +489,9 @@
       const roles = state?.config?.roles || {};
       const ids = ['hub', 'executor', 'advisor'];
       const colors = {
-        hub: roles.hub?.color || '#3B82F6',
-        executor: roles.executor?.color || '#10A37F',
-        advisor: roles.advisor?.color || '#D97757',
+        hub: safeColor(roles.hub?.color, '#3B82F6'),
+        executor: safeColor(roles.executor?.color, '#10A37F'),
+        advisor: safeColor(roles.advisor?.color, '#D97757'),
       };
       const names = {
         hub: roles.hub?.name || 'Hub',

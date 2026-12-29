@@ -2,6 +2,7 @@
   'use strict';
   const i18n = window.TriBodyI18n;
   const t = k => i18n.t(k);
+  const safeColor = (v, fallback = '#3B82F6') => (/^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : fallback);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const savedTheme = localStorage.getItem('tribody-theme');
   if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.dataset.theme = savedTheme;
@@ -32,7 +33,7 @@
 
       document.getElementById('widgetRings').innerHTML = (data.orbit?.nodes || []).map(n => {
         const burn = typeof n.burn_rate_pct_per_h === 'number' ? `−${n.burn_rate_pct_per_h.toFixed(1)}%/h` : '—';
-        return `<div class="popover-ring-item">${ringHtml(n.remaining_pct, n.color, n.pressure)}<strong>${esc(n.name)}</strong><small>${esc(i18n.activityLabel(n) || burn)}</small>${i18n.quotaPool(n) ? `<small>${esc(i18n.quotaPool(n))}</small>` : ''}</div>`;
+        return `<div class="popover-ring-item">${ringHtml(n.remaining_pct, safeColor(n.color), n.pressure)}<strong>${esc(n.name)}</strong><small>${esc(i18n.activityLabel(n) || burn)}</small>${i18n.quotaPool(n) ? `<small>${esc(i18n.quotaPool(n))}</small>` : ''}</div>`;
       }).join('');
 
       const decEl = document.getElementById('widgetDecision');
@@ -45,7 +46,7 @@
 
       document.getElementById('widgetTasks').innerHTML = running.length
         ? running.slice(0, 4).map(tk => {
-            const color = roles[tk.owner]?.color || '#22d3ee';
+            const color = safeColor(roles[tk.owner]?.color, '#22d3ee');
             const pct = Math.max(8, Math.min(100, Number(tk.progress) || 50));
             return `<div class="popover-task-row" style="--row-color:${esc(color)}"><i class="charge-bg" style="width:${pct}%"></i><span class="popover-task-title">${esc(tk.title)}</span><b class="popover-task-pct">${pct}%</b></div>`;
           }).join('')

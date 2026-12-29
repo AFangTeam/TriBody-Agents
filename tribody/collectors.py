@@ -39,15 +39,18 @@ class InboxCollector:
                 payload = json.loads(path.read_text(encoding="utf-8"))
                 items = payload if isinstance(payload, list) else [payload]
                 for item in items:
-                    if isinstance(item, dict) and self._apply_event(item):
-                        applied += 1
+                    try:
+                        if isinstance(item, dict) and self._apply_event(item):
+                            applied += 1
+                    except (ValueError, KeyError, TypeError):
+                        continue
                 self.processed_dir.mkdir(parents=True, exist_ok=True)
                 dest = self.processed_dir / f"{int(time.time())}-{uuid.uuid4().hex}-{path.name}"
                 _replace_with_retry(path, dest)
                 old = sorted(self.processed_dir.glob("*.json"))
                 for stale in old[:-100]:
                     stale.unlink(missing_ok=True)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError):
                 continue
         return applied
 
@@ -109,7 +112,9 @@ class InboxCollector:
                 track=str(ev.get("track", "track2")),
                 status=str(ev.get("status", "in_progress")),
                 stage=str(ev.get("stage", "execute")),
-                progress=int(ev.get("progress", 25)),
+                progress=ev.get("progress", 25),
+                rework_count=ev.get("rework_count"),
+                receipt_verified=ev.get("receipt_verified"),
             )
             return True
         if kind == "decision":
