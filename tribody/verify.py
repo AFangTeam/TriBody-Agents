@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import ntpath
@@ -129,14 +130,24 @@ def _workspace_path(value: str, workspace: Path) -> bool:
 
 
 def _pytest_args(args: list[str], workspace: Path) -> bool:
-    blocked = {"--override-ini", "--confcutdir", "--rootdir", "--import-mode",
-               "--basetemp", "--ini", "--addopts"}
-    for arg in args:
+    switches = {"--verbose", "--quiet", "--exitfirst", "--no-header", "--showlocals"}
+    values = {
+        "--maxfail": r"[0-9]+",
+        "--durations": r"[0-9]+",
+        "--tb": r"auto|long|short|line|native|no",
+        "--color": r"yes|no|auto",
+    }
+    remaining = iter(args)
+    for arg in remaining:
         if arg.startswith("@"):
             return False
+        if arg in switches:
+            continue
         if arg.startswith("--"):
             flag, sep, value = arg.partition("=")
-            if flag in blocked or (sep and not _workspace_path(value, workspace)):
+            if flag not in values:
+                return False
+            if not re.fullmatch(values[flag], value if sep else next(remaining, "")):
                 return False
         elif arg.startswith("-"):
             if not re.fullmatch(r"-[qvxs]+", arg):
@@ -146,38 +157,51 @@ def _pytest_args(args: list[str], workspace: Path) -> bool:
     return True
 
 
+class _VerificationParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        # A rejected receipt must not exit the verifier or print usage.
+        raise ValueError(message)
+
+
 def _unittest_args(args: list[str], workspace: Path) -> bool:
-    missing_value = False
-    for arg in args:
-        if missing_value:
-            if arg.startswith("-") or not _workspace_path(arg, workspace):
-                return False
-            missing_value = False
-        elif arg.startswith("--"):
-            flag, sep, value = arg.partition("=")
-            if flag in ("--start-directory", "--top-level-directory", "--pattern"):
-                if not sep:
-                    missing_value = True
-                elif not _workspace_path(value, workspace):
-                    return False
-            elif arg not in ("--verbose", "--quiet", "--failfast", "--catch", "--buffer",
-                             "--locals", "--help", "--") and not re.fullmatch(r"--durations=[0-9]+", arg):
-                return False
-        elif arg.startswith("-"):
-            # argparse consumes the rest of a cluster after the first value-taking flag.
-            tail = arg[1:].lstrip("vqfcbh")
-            if not tail:
-                continue
-            if tail[0] not in "stpk":
-                return False
-            value = tail[1:]
-            if not value:
-                missing_value = True
-            elif not _workspace_path(value, workspace) or not _workspace_path(value.removeprefix("="), workspace):
-                return False
-        elif not _workspace_path(arg, workspace):
-            return False
-    return not missing_value
+    def checked_path(value: str) -> str:
+        if not _workspace_path(value, workspace):
+            raise ValueError("invalid workspace path")
+        return value
+
+    def directory(value: str) -> str:
+        # unittest imports a module when its discovery start is not a directory.
+        if not value or not (workspace / checked_path(value)).is_dir():
+            raise ValueError("expected an existing workspace directory")
+        return value
+
+    def duration(value: str) -> str:
+        if not re.fullmatch(r"[0-9]+", value):
+            raise ValueError("invalid duration count")
+        return value
+
+    parser = _VerificationParser(add_help=False, allow_abbrev=False)
+    for short, name in (("v", "verbose"), ("q", "quiet"), ("f", "failfast"),
+                        ("c", "catch"), ("b", "buffer"), ("h", "help")):
+        parser.add_argument("-" + short, "--" + name, action="store_true")
+    parser.add_argument("--locals", action="store_true")
+    parser.add_argument("--durations", type=duration)
+    parser.add_argument("-k", type=checked_path)
+    if args and args[0].lower() == "discover":
+        args = args[1:]
+        # Mirror unittest's positional order and argparse short-option clusters.
+        for short, name, validate in (("s", "start-directory", directory),
+                                      ("p", "pattern", checked_path),
+                                      ("t", "top-level-directory", directory)):
+            parser.add_argument("-" + short, "--" + name, type=validate)
+            parser.add_argument(short, nargs="?", type=validate)
+    else:
+        parser.add_argument("tests", nargs="*", type=checked_path)
+    try:
+        parser.parse_args(args)
+    except (ValueError, OSError, argparse.ArgumentError):
+        return False
+    return True
 
 
 def _validate_command_args(argv: list[str], workspace: Path, cmd: str,

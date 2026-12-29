@@ -1,6 +1,7 @@
 """Regression coverage for HTTP, telemetry and receipt trust boundaries."""
 
 import json
+import socket
 import subprocess
 import tempfile
 import threading
@@ -126,6 +127,30 @@ class SecurityTests(unittest.TestCase):
                 finally:
                     conn.close()
 
+    def test_incomplete_or_invalid_body_never_toggles_demo(self):
+        self.serve()
+        cases = [(3, b"{}", "invalid_content_length")]
+        cases.extend((len(raw), raw, "invalid_json_body") for raw in (
+            b"{", b"[]", b"null", b"1", b" ", b'{"x":NaN}', b'{"x":"\xff"}'))
+        for length, raw, error in cases:
+            with self.subTest(raw=raw), patch.object(self.app, "configure", wraps=self.app.configure) as write:
+                conn = HTTPConnection(self.host, timeout=3)
+                try:
+                    conn.request("POST", "/api/demo/toggle", raw, {
+                        "Content-Type": "application/json", "Content-Length": str(length)})
+                    if length > len(raw):
+                        conn.sock.shutdown(socket.SHUT_WR)
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 400)
+                    self.assertEqual(json.loads(response.read()), {"ok": False, "error": error})
+                    self.assertEqual(conn.sock.recv(1), b"")
+                    write.assert_not_called()
+                    self.assertTrue(self.app.demo_mode)
+                finally:
+                    conn.close()
+        self.request("/api/demo/toggle", method="POST")
+        self.assertFalse(self.app.demo_mode)
+
     def test_loopback_addresses(self):
         handler = make_handler(self.app)
         client = handler.__new__(handler)
@@ -177,6 +202,7 @@ class SecurityTests(unittest.TestCase):
     def verify(self, commands, **kwargs):
         workspace = self.root / "workspace"
         (workspace / "scripts").mkdir(parents=True, exist_ok=True)
+        (workspace / "tests").mkdir(exist_ok=True)
         (workspace / "scripts/verify_ok.py").touch()
         receipt = self.root / "receipt.json"
         receipt.write_text(json.dumps({"workspace": str(workspace), "task_id": "T-1",
@@ -199,6 +225,12 @@ class SecurityTests(unittest.TestCase):
         commands += ["python -m unittest discover " + arg for arg in (
             "-vs../outside", "-vt../outside", "-vs=../outside", "-vs=//server/share",
             "-vtC:/outside", r"-s \\server\share", "--top-level-directory=//server/share")]
+        commands += ["pytest --pyargs unittest", "pytest --unknown", "pytest --verbose=yes",
+                     "pytest --color bad", "pytest --maxfail -1"]
+        commands += ["python -m unittest discover " + arg for arg in (
+            "-s unittest", "unittest", "tests test*.py unittest", "-vsunittest",
+            "-t unittest", "--start-directory=unittest", "--top-level-directory unittest",
+            "-s scripts/verify_ok.py", "--durations -1", "--durations=3.5", "--durations")]
         commands.append(r"py -3 scripts\verify_ok.py")
         result = self.verify(commands)
         self.assertEqual(result["verdict"], "FAIL")
@@ -230,6 +262,22 @@ class SecurityTests(unittest.TestCase):
         result = self.verify(["pytest -qvxs tests", "python -m unittest discover -vstests -t ."])
         self.assertEqual(result["verdict"], "PASS")
         self.assertEqual(run.call_count, 2)
+
+    @patch("tribody.verify.subprocess.run")
+    def test_allowed_long_options_and_discovery_directories(self, run):
+        run.return_value = subprocess.CompletedProcess([], 0, "", "")
+        commands = [
+            "pytest --verbose --quiet --exitfirst --maxfail 2 --durations=3 --tb short "
+            "--no-header --color=auto --showlocals tests",
+            "python -m unittest discover --durations 3",
+            "python -m unittest discover --durations=3",
+            "python -m unittest discover tests test*.py .",
+            "python -m unittest discover -vs tests -t=.",
+            "python -m unittest discover --start-directory=tests --top-level-directory .",
+        ]
+        result = self.verify(commands)
+        self.assertEqual(result["verdict"], "PASS", result["results"])
+        self.assertEqual(run.call_count, len(commands))
 
     @patch("tribody.verify.subprocess.run")
     def test_verifier_success_and_failures(self, run):

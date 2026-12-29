@@ -26,6 +26,11 @@ from .store import TriBodyStore, utc_now
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
+def _reject_json_constant(value: str) -> None:
+    # Python accepts NaN and infinities by default, outside the JSON grammar.
+    raise ValueError("invalid_json_body")
+
+
 def _sanitize_config_patch(body: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     cleaned = body.copy()
     ignored_keys: list[str] = []
@@ -275,11 +280,15 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             if not length:
                 return {}
             raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("invalid_content_length")
             try:
-                parsed = json.loads(raw.decode("utf-8"))
-                return parsed if isinstance(parsed, dict) else {}
-            except ValueError:
-                return {}
+                parsed = json.loads(raw.decode("utf-8"), parse_constant=_reject_json_constant)
+            except (ValueError, RecursionError) as exc:
+                raise ValueError("invalid_json_body") from exc
+            if not isinstance(parsed, dict):
+                raise ValueError("invalid_json_body")
+            return parsed
 
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
@@ -365,7 +374,13 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 )
                 return
 
-            body = self._read_json_body()
+            try:
+                body = self._read_json_body()
+            except ValueError as exc:
+                self.close_connection = True
+                self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
             try:
                 if path == "/api/demo/toggle":
                     app.configure(demo=bool(body.get("enabled", not app.demo_mode)))
