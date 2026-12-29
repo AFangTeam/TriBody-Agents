@@ -119,36 +119,94 @@ def _has_unsafe_path(arg: str) -> bool:
             or ".." in re.split(r"[/\\]", arg))
 
 
+def _workspace_path(value: str, workspace: Path) -> bool:
+    if _has_unsafe_path(value):
+        return False
+    try:
+        return (workspace / value).resolve().is_relative_to(workspace.resolve())
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def _pytest_args(args: list[str], workspace: Path) -> bool:
+    blocked = {"--override-ini", "--confcutdir", "--rootdir", "--import-mode",
+               "--basetemp", "--ini", "--addopts"}
+    for arg in args:
+        if arg.startswith("@"):
+            return False
+        if arg.startswith("--"):
+            flag, sep, value = arg.partition("=")
+            if flag in blocked or (sep and not _workspace_path(value, workspace)):
+                return False
+        elif arg.startswith("-"):
+            if not re.fullmatch(r"-[qvxs]+", arg):
+                return False
+        elif not _workspace_path(arg.partition("::")[0], workspace):
+            return False
+    return True
+
+
+def _unittest_args(args: list[str], workspace: Path) -> bool:
+    missing_value = False
+    for arg in args:
+        if missing_value:
+            if arg.startswith("-") or not _workspace_path(arg, workspace):
+                return False
+            missing_value = False
+        elif arg.startswith("--"):
+            flag, sep, value = arg.partition("=")
+            if flag in ("--start-directory", "--top-level-directory", "--pattern"):
+                if not sep:
+                    missing_value = True
+                elif not _workspace_path(value, workspace):
+                    return False
+            elif arg not in ("--verbose", "--quiet", "--failfast", "--catch", "--buffer",
+                             "--locals", "--help", "--") and not re.fullmatch(r"--durations=[0-9]+", arg):
+                return False
+        elif arg.startswith("-"):
+            # argparse consumes the rest of a cluster after the first value-taking flag.
+            tail = arg[1:].lstrip("vqfcbh")
+            if not tail:
+                continue
+            if tail[0] not in "stpk":
+                return False
+            value = tail[1:]
+            if not value:
+                missing_value = True
+            elif not _workspace_path(value, workspace) or not _workspace_path(value.removeprefix("="), workspace):
+                return False
+        elif not _workspace_path(arg, workspace):
+            return False
+    return not missing_value
+
+
 def _validate_command_args(argv: list[str], workspace: Path, cmd: str,
                            allowed_prefixes: tuple[str, ...]) -> bool:
     if allowed_prefixes != DEFAULT_ALLOWED_PREFIXES:
         return True
+    # POSIX shlex can consume the leading backslashes of a Windows UNC path.
+    if "\\\\" in cmd or any("\x00" in arg for arg in argv):
+        return False
     rest = argv[1:]
+    if any("=" in arg and not _workspace_path(arg.partition("=")[2], workspace) for arg in rest):
+        return False
     if ntpath.basename(argv[0]).lower() in ("pytest", "pytest.exe"):
-        blocked = {"--override-ini", "--confcutdir", "--rootdir", "--import-mode", "--basetemp"}
-        for arg in rest:
-            if arg.startswith(("-o", "-p", "-c")) or arg.partition("=")[0] in blocked:
-                return False
-    elif rest[:2] == ["-m", "unittest"]:
-        rest = rest[2:]
-        for arg in rest:
-            if arg.startswith(("-s", "-t")) and _has_unsafe_path(arg[2:]):
-                return False
-    else:
-        if not rest or _has_unsafe_path(rest[0]):
+        return _pytest_args(rest, workspace)
+    if rest[:2] == ["-m", "unittest"]:
+        return _unittest_args(rest[2:], workspace)
+    if not rest or _has_unsafe_path(rest[0]):
+        return False
+    try:
+        scripts_root = (workspace / "scripts").resolve()
+        candidate = (workspace / rest[0]).resolve()
+        if not (scripts_root.is_relative_to(workspace.resolve())
+                and candidate.is_relative_to(scripts_root)
+                and candidate.name.startswith("verify") and candidate.suffix.lower() == ".py"):
             return False
-        try:
-            scripts_root = (workspace / "scripts").resolve()
-            candidate = (workspace / rest[0]).resolve()
-            if not (scripts_root.is_relative_to(workspace.resolve())
-                    and candidate.is_relative_to(scripts_root)
-                    and candidate.name.startswith("verify") and candidate.suffix.lower() == ".py"):
-                return False
-        except (OSError, RuntimeError, ValueError):
-            return False
-        rest = rest[1:]
-    return all(not _has_unsafe_path(arg) and not _has_unsafe_path(arg.partition("=")[2])
-               for arg in rest)
+    except (OSError, RuntimeError, ValueError):
+        return False
+    rest = rest[1:]
+    return all(_workspace_path(arg, workspace) for arg in rest)
 
 
 def verify_receipt(

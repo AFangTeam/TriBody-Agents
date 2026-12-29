@@ -99,17 +99,80 @@ class SecurityTests(unittest.TestCase):
                                     progress=-1, rework_count="2", receipt_verified=False)
         self.assertEqual((updated["progress"], updated["rework_count"]), (0, 2))
 
+    def test_rejected_framing_cannot_toggle_demo(self):
+        self.serve()
+        cases = [([("Content-Length", value)], 400) for value in ("-1", "+0", "0_0", "abc", "")]
+        cases.extend([
+            ([("Content-Length", "0"), ("Content-Length", "0")], 400),
+            ([("Transfer-Encoding", "chunked")], 400),
+            ([("Content-Length", "1048577"), ("Content-Type", "application/json")], 413),
+        ])
+        for headers, status in cases:
+            with self.subTest(headers=headers), patch.object(self.app, "configure", wraps=self.app.configure) as write:
+                conn = HTTPConnection(self.host, timeout=3)
+                try:
+                    conn.putrequest("POST", "/api/demo/toggle")
+                    for key, value in headers:
+                        conn.putheader(key, value)
+                    conn.endheaders()
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, status)
+                    payload = json.loads(response.read())
+                    if status == 413:
+                        self.assertEqual(payload["error"], "payload_too_large")
+                    self.assertEqual(conn.sock.recv(1), b"")
+                    write.assert_not_called()
+                    self.assertTrue(self.app.demo_mode)
+                finally:
+                    conn.close()
+
+    def test_loopback_addresses(self):
+        handler = make_handler(self.app)
+        client = handler.__new__(handler)
+        for ip in ("127.0.0.2", "127.255.255.254", "::1", "::ffff:127.0.0.2"):
+            client.client_address = (ip, 1234)
+            self.assertTrue(client._is_loopback())
+        client.client_address = ("::ffff:192.0.2.1", 1234)
+        self.assertFalse(client._is_loopback())
+
+    def test_invalid_events_http_and_store(self):
+        self.serve()
+        for options in ([1], ["yes", " "], "ab", [None]):
+            with self.assertRaises(ValueError):
+                self.app.store.create_decision("q", options)
+            self.post({"question": "q", "options": options}, 400, "/api/decisions")
+        for key in ("hub", "executor", "advisor"):
+            for value in (True, float("nan"), float("inf"), float("-inf")):
+                counts = dict(hub=0, executor=0, advisor=0)
+                counts[key] = value
+                with self.assertRaises(ValueError):
+                    self.app.store.record_token_day("2026-12-30", **counts)
+                self.post(counts, 400, "/api/tokens")
+        self.request("/api/tokens", 400, "POST", '{"hub":1e999}', {"Content-Type": "application/json"})
+
     def test_mixed_inbox(self):
         inbox = self.app.inbox
         inbox.inbox_dir.mkdir(exist_ok=True)
         path = inbox.inbox_dir / "mixed.json"
-        path.write_text(json.dumps([{"type": "task", "title": "bad", "progress": 3.5},
-                                    {"type": "task", "title": "good"}]))
-        self.assertEqual(inbox.poll(), 1)
-        self.assertEqual(self.app.store.get_tasks()[0]["title"], "good")
+        path.write_text("""[
+            {"type":"task","title":"first"},
+            {"type":"task","title":"bad","progress":3.5},
+            {"type":"decision","options":[1]},
+            {"type":"decision","options":"ab"},
+            {"type":"tokens","hub":1e999},
+            {"type":"tokens","advisor":true},
+            {"type":"task","title":"last"}
+        ]""")
+        broken = inbox.inbox_dir / "broken.json"
+        broken.write_text("{")
+        self.assertEqual(inbox.poll(), 2)
         self.assertFalse(path.exists())
+        self.assertFalse(broken.exists())
         self.assertTrue(list(inbox.processed_dir.glob("*mixed.json")))
+        isolated, = inbox.processed_dir.glob("*broken.bad.json")
+        self.assertEqual(isolated.read_text(), "{")
         self.assertEqual(inbox.poll(), 0)
+        self.assertEqual([task["title"] for task in self.app.store.get_tasks()], ["last", "first"])
 
     def verify(self, commands, **kwargs):
         workspace = self.root / "workspace"
@@ -130,11 +193,43 @@ class SecurityTests(unittest.TestCase):
                      ("-s ../evil", "-t../evil", "--start-directory=../evil", "-s=/evil", "--top-level-directory /evil")]
         commands += ["python -m unittest -s ../evil", "python scripts/verify/../../evil.py",
                      "python scripts/verify_ok.py ../evil"]
+        commands += ["pytest " + arg for arg in (
+            "-qpfoo", "-qofoo", "-qcfoo", "-z", "@args.txt", "--ini=x", "--addopts=x",
+            "//server/share", r"\\server\share", "--log-file=C:/evil")]
+        commands += ["python -m unittest discover " + arg for arg in (
+            "-vs../outside", "-vt../outside", "-vs=../outside", "-vs=//server/share",
+            "-vtC:/outside", r"-s \\server\share", "--top-level-directory=//server/share")]
+        commands.append(r"py -3 scripts\verify_ok.py")
         result = self.verify(commands)
         self.assertEqual(result["verdict"], "FAIL")
         self.assertTrue(result["hash_matches_before"])
         self.assertEqual(len(result["results"]), len(commands))
         run.assert_not_called()
+
+    @patch("tribody.verify.subprocess.run")
+    def test_paths_resolve_inside_workspace(self, run):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        outside = self.root / "outside"
+        outside.mkdir()
+        try:
+            (workspace / "link").symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        commands = ["pytest link", "pytest --log-file=link/log", "pytest link/test.py::test_ok",
+                    "python -m unittest discover -vslink", "python -m unittest discover -vt=link",
+                    "python -m unittest discover --start-directory link", "python -m unittest link"]
+        result = self.verify(commands)
+        self.assertTrue(result["hash_matches_before"])
+        self.assertEqual(result["verdict"], "FAIL")
+        run.assert_not_called()
+
+    @patch("tribody.verify.subprocess.run")
+    def test_safe_flag_clusters(self, run):
+        run.return_value = subprocess.CompletedProcess([], 0, "", "")
+        result = self.verify(["pytest -qvxs tests", "python -m unittest discover -vstests -t ."])
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertEqual(run.call_count, 2)
 
     @patch("tribody.verify.subprocess.run")
     def test_verifier_success_and_failures(self, run):

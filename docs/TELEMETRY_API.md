@@ -6,10 +6,21 @@ TriBody uses a vendor-neutral local HTTP API, CLI, and zero-permission JSON drop
 
 Send `Content-Type: application/json` for requests with a body. Empty POSTs may omit it.
 An explicit media type must be JSON even for an empty POST (otherwise HTTP 415).
-Loopback clients must use `localhost`, `127.0.0.1` or `[::1]` with the server port
+For a nonempty body send one `Content-Length` in bytes. Only ASCII decimal digits
+are valid. Duplicate or malformed lengths and any `Transfer-Encoding` (including
+chunked) return HTTP 400. Lengths above 1,048,576 bytes return HTTP 413
+(`payload_too_large`). Both errors close the connection before any write.
+
+Loopback clients (127.0.0.0/8, IPv4-mapped loopback and ::1) must use `localhost`, `127.0.0.1` or `[::1]` with the server port
 (optional on port 80). If supplied, `Origin` must match `http://{Host}` or
 `https://{Host}`, including the port. Only `same-origin` and `none` are accepted
 for `Sec-Fetch-Site`. Violations return HTTP 403.
+
+On writable LAN listeners, non-loopback requests use the caller's `Host` for the
+origin comparison. The server does not check it against a list of trusted LAN
+names or addresses. This comparison cannot prevent DNS rebinding. Use
+`--read-only-lan` for monitoring. If remote writes are necessary, restrict access
+to trusted clients and enforce an explicit Host allowlist at the network gateway.
 
 `POST /api/config` applies permitted fields and reports skipped keys in the HTTP 200
 response, e.g. `"ignored_keys": ["collectors", "executors"]`. The field is absent
@@ -60,6 +71,10 @@ Stop the previous server. Update a clean Git checkout with `git pull --ff-only`,
 ## Zero-Permission JSON Drop-In Inbox (`data/inbox/`)
 
 Any local script or agent hook can write a `.json` file into `data/inbox/` without needing HTTP requests or OS permissions. TriBody ingests and archives processed files into `data/inbox/processed/` automatically on poll.
+Decision `options` must be a list of nonblank strings. Role token counts must be
+finite and cannot be booleans. These rules also apply to HTTP writes. An invalid
+event is skipped while other valid events in the array are processed. Files that
+cannot be decoded as JSON are archived with a `.bad.json` suffix.
 
 Supported event objects (single JSON object or JSON array):
 
@@ -130,3 +145,12 @@ python3 -m tribody gate --event-id gate-001 --gate visual_or_tone --reason "Appr
 python3 -m tribody verify create --workspace . --task-id T-01 --out data/receipt-T01.json --command "python3 -m unittest discover -s tests"
 python3 -m tribody verify check data/receipt-T01.json
 ```
+
+
+### Default verification command paths
+
+Use forward slashes for `scripts/verify*.py` on every platform, including Windows
+(`py -3 scripts/verify_setup.py`). Script targets must resolve inside the workspace's
+`scripts/` directory. Test paths must resolve inside the workspace. The default
+pytest policy accepts only `q`, `v`, `x` and `s` as short flags, individually or in
+clusters, and rejects `@file` expansion.

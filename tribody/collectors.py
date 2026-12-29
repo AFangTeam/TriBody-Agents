@@ -36,16 +36,21 @@ class InboxCollector:
             if not path.is_file():
                 continue
             try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
+                try:
+                    payload = json.loads(path.read_text(encoding="utf-8"))
+                    archive_name = path.name
+                except (ValueError, RecursionError):
+                    payload = []
+                    archive_name = f"{path.stem}.bad.json"
                 items = payload if isinstance(payload, list) else [payload]
                 for item in items:
                     try:
                         if isinstance(item, dict) and self._apply_event(item):
                             applied += 1
-                    except (ValueError, KeyError, TypeError):
+                    except (ValueError, KeyError, TypeError, OverflowError, AttributeError):
                         continue
                 self.processed_dir.mkdir(parents=True, exist_ok=True)
-                dest = self.processed_dir / f"{int(time.time())}-{uuid.uuid4().hex}-{path.name}"
+                dest = self.processed_dir / f"{int(time.time())}-{uuid.uuid4().hex}-{archive_name}"
                 _replace_with_retry(path, dest)
                 old = sorted(self.processed_dir.glob("*.json"))
                 for stale in old[:-100]:
@@ -120,7 +125,7 @@ class InboxCollector:
         if kind == "decision":
             self.store.create_decision(
                 question=str(ev.get("question", "")),
-                options=list(ev.get("options", [])),
+                options=ev.get("options", []),
                 task_id=ev.get("task_id"),
                 recommended=ev.get("recommended"),
             )
@@ -128,9 +133,9 @@ class InboxCollector:
         if kind == "tokens":
             self.store.record_token_day(
                 date_str=str(ev.get("date", "")),
-                hub=int(ev.get("hub", 0)),
-                executor=int(ev.get("executor", 0)),
-                advisor=int(ev.get("advisor", 0)),
+                hub=ev.get("hub", 0),
+                executor=ev.get("executor", 0),
+                advisor=ev.get("advisor", 0),
             )
             return True
         return False

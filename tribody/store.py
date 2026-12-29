@@ -82,6 +82,15 @@ def _parse_strict_int(value, field, *, min_value=None, max_value=None, clamp=Fal
     return value
 
 
+def _token_count(value: Any, field: str) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{field} must be a finite number")
+    try:
+        return max(0, int(value))
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError(f"{field} must be a finite number") from exc
+
+
 def _validate_task_fields(fields: dict[str, Any]) -> None:
     for key, choices in (("owner", ROLE_IDS), ("stage", VALID_STAGES), ("status", VALID_TASK_STATUSES)):
         if fields.get(key) is not None and fields[key] not in choices:
@@ -286,13 +295,17 @@ class TriBodyStore:
         task_id: str | None = None,
         recommended: str | None = None,
     ) -> dict[str, Any]:
+        if not isinstance(options, list):
+            raise ValueError("options must be a list")
+        if any(not isinstance(option, str) or not option.strip() for option in options):
+            raise ValueError("options must contain non-empty strings")
         with _LOCK:
             decisions = self.get_decisions()
             item = {
                 "decision_id": f"D-{uuid.uuid4().hex[:6].upper()}",
                 "task_id": task_id,
                 "question": question.strip(),
-                "options": [o.strip() for o in options if o.strip()],
+                "options": [o.strip() for o in options],
                 "recommended": recommended,
                 "chosen": None,
                 "status": "pending",
@@ -423,6 +436,11 @@ class TriBodyStore:
             }
 
     def record_token_day(self, date_str: str, hub: int, executor: int, advisor: int) -> dict[str, Any]:
+        counts = {
+            "hub": _token_count(hub, "hub"),
+            "executor": _token_count(executor, "executor"),
+            "advisor": _token_count(advisor, "advisor"),
+        }
         with _LOCK:
             raw = _read_json(self.tokens_path, {"series": []})
             series = raw.get("series", []) if isinstance(raw, dict) else []
@@ -430,10 +448,8 @@ class TriBodyStore:
             row = {
                 "date": date_str,
                 "label": date_str[5:],
-                "hub": max(0, int(hub)),
-                "executor": max(0, int(executor)),
-                "advisor": max(0, int(advisor)),
-                "total": max(0, int(hub)) + max(0, int(executor)) + max(0, int(advisor)),
+                **counts,
+                "total": sum(counts.values()),
             }
             for i, existing in enumerate(series):
                 if existing.get("date") == date_str:

@@ -2,12 +2,12 @@
 
 ## v0.8.1 — 2026-12-30
 
-- Validate POST origins, media types and local hosts. Restrict framing to same-origin Orbit and Widget views and report ignored configuration keys.
-- Validate role colors and task fields, escape displayed values and skip malformed inbox events individually.
-- Check default verification arguments before launch and record timeouts and launch failures in the verification results.
+- Reject ambiguous or oversized POST bodies, check origins and loopback hosts, and report ignored configuration keys. Orbit and Widget retain same-origin embedding.
+- Validate role colors, task fields, decision options and token counts. Escape displayed task values, skip invalid inbox entries and quarantine unreadable JSON as `.bad.json`.
+- Check default test flags and resolved paths before launch. Report verification timeouts and launch failures.
 - Thanks to @george-sleep for the security findings in PR #2.
 
-中文摘要：加强请求来源、配置和任务字段校验，保留同源嵌入。单条错误事件不再阻塞整批导入，验证命令超时或启动失败会写入结果。
+中文摘要：加强请求来源、配置和任务字段校验，保留同源嵌入。跳过校验失败的事件，隔离损坏的 JSON 文件。执行验证前检查组合参数和真实路径。
 
 ## v0.8.0 — 2026-12-26
 

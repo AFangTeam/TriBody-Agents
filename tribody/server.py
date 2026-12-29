@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import mimetypes
 import re
@@ -178,7 +179,10 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
 
         def _is_loopback(self) -> bool:
             ip = (self.client_address[0] or "").strip()
-            return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+            address = ipaddress.ip_address(ip)
+            if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+                address = address.ipv4_mapped
+            return address.is_loopback
 
         def _allowed_local_hosts(self) -> set[str]:
             port = self.server.server_address[1]
@@ -194,12 +198,16 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     and origin in ("", f"http://{host}", f"https://{host}"))
 
         def _check_post_security(self) -> tuple[bool, int, str]:
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
+            if "Transfer-Encoding" in self.headers:
+                return False, HTTPStatus.BAD_REQUEST, "unsupported_transfer_encoding"
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) > 1 or (lengths and not re.fullmatch(r"[0-9]+", lengths[0])):
                 return False, HTTPStatus.BAD_REQUEST, "invalid_content_length"
-            if length > 1_048_576:
-                self.close_connection = True
+            digits = lengths[0].lstrip("0") if lengths else ""
+            # Bound conversion even for headers longer than Python's integer digit limit.
+            if len(digits) > 7 or int(digits or "0") > 1_048_576:
+                return False, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "payload_too_large"
+            length = self._body_length = int(digits or "0")
             content_type = self.headers.get("Content-Type")
             if length > 0 or content_type is not None:
                 if (content_type or "").split(";", 1)[0].strip().lower() != "application/json":
@@ -263,11 +271,8 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(data)
 
         def _read_json_body(self) -> dict[str, Any]:
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                return {}
-            if length <= 0 or length > 1_048_576:
+            length = self._body_length
+            if not length:
                 return {}
             raw = self.rfile.read(length)
             try:
@@ -424,12 +429,9 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"ok": True, "task": task})
                     return
                 if path == "/api/decisions":
-                    raw_options = body.get("options", [])
-                    if not isinstance(raw_options, list):
-                        raise ValueError("options must be a list")
                     dec = app.store.create_decision(
                         question=str(body.get("question", "")),
-                        options=raw_options,
+                        options=body.get("options", []),
                         task_id=body.get("task_id"),
                         recommended=body.get("recommended"),
                     )
@@ -479,9 +481,9 @@ def make_handler(app: TriBodyApp) -> type[BaseHTTPRequestHandler]:
                 if path == "/api/tokens":
                     row = app.store.record_token_day(
                         date_str=str(body.get("date", "")),
-                        hub=int(body.get("hub", 0)),
-                        executor=int(body.get("executor", 0)),
-                        advisor=int(body.get("advisor", 0)),
+                        hub=body.get("hub", 0),
+                        executor=body.get("executor", 0),
+                        advisor=body.get("advisor", 0),
                     )
                     self._send_json({"ok": True, "row": row})
                     return
