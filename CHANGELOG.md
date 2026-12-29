@@ -1,5 +1,14 @@
 # 更新日志 / Changelog
 
+## v0.8.1 — 2026-12-30
+
+- Validate POST origins, media types and local hosts. Restrict framing to same-origin Orbit and Widget views and report ignored configuration keys.
+- Validate role colors and task fields, escape displayed values and skip malformed inbox events individually.
+- Check default verification arguments before launch and record timeouts and launch failures in the verification results.
+- Thanks to @george-sleep for the security findings in PR #2.
+
+中文摘要：加强请求来源、配置和任务字段校验，保留同源嵌入。单条错误事件不再阻塞整批导入，验证命令超时或启动失败会写入结果。
+
 ## v0.8.0 — 2026-12-26
 
 - Remove random sampling, shared locks and audit counters. Verification now depends only on the receipt, source and requested review.

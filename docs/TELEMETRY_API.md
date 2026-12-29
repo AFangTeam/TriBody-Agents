@@ -2,6 +2,23 @@
 
 TriBody uses a vendor-neutral local HTTP API, CLI, and zero-permission JSON drop-in inbox so you can wire **any** agent, IDE hook, or custom quota script into the Web App Cockpit and 3D Orbital Visualizer.
 
+## POST requests and embedding
+
+Send `Content-Type: application/json` for requests with a body. Empty POSTs may omit it.
+An explicit media type must be JSON even for an empty POST (otherwise HTTP 415).
+Loopback clients must use `localhost`, `127.0.0.1` or `[::1]` with the server port
+(optional on port 80). If supplied, `Origin` must match `http://{Host}` or
+`https://{Host}`, including the port. Only `same-origin` and `none` are accepted
+for `Sec-Fetch-Site`. Violations return HTTP 403.
+
+`POST /api/config` applies permitted fields and reports skipped keys in the HTTP 200
+response, e.g. `"ignored_keys": ["collectors", "executors"]`. The field is absent
+when nothing was skipped. Supply an object for `collectors` and six-digit
+`#RRGGBB` strings for role colors and accents.
+
+Only `/embed/orbit`, `/orbit` and `/widget` allow same-origin framing via
+`Content-Security-Policy: frame-ancestors 'self'`. Other routes deny framing.
+
 <a id="antigravity"></a>
 
 ## Antigravity auto-sync / 自动采集
